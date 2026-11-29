@@ -1,7 +1,6 @@
 import PropTypes from 'prop-types';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { formatMoney } from '../../utils/price';
 import { colorFor, imgUrl, onImgError } from './useHomeData';
 
 const LIGHT = new Set(['#F2B705']); // dark text on yellow
@@ -50,21 +49,12 @@ export default function HomeCategoryCarousel({ menu, loaded }) {
                                               <img src={imgUrl(c.cover || c.image)} alt="" onError={onImgError} />
                                           </div>
                                           <h3 title={c.title}>{c.title}</h3>
-                                          <div className="fh-cat-price">
-                                              <div>
-                                                  <b><small>from </small>{c.fromPrice != null ? formatMoney(c.fromPrice) : '—'}</b>
-                                              </div>
-                                              <span className="fh-cat-heart" aria-hidden>
-                                                  <i className="bi bi-heart-fill" />
-                                              </span>
-                                          </div>
+                                          {/* categories show what's inside, not a price (prices belong to dishes) */}
+                                          <p className="fh-cat-count">{c.productCount} {c.productCount === 1 ? 'dish' : 'dishes'}</p>
                                           <div className="fh-cat-foot">
                                               <Link to={to} className="fh-cat-order" onClick={(e) => e.stopPropagation()}>
                                                   Order Now <i className="bi bi-chevron-right" />
                                               </Link>
-                                              <span>
-                                                  <i className="bi bi-star-fill" style={{ fontSize: '0.6rem' }} /> {c.productCount}
-                                              </span>
                                           </div>
                                       </article>
                                   );

@@ -1741,3 +1741,16 @@
     height: 100%;
     object-fit: cover;
 }
+
+/* category cards: name, dish count and one centred action (no price on a category) */
+.fh-cat-count {
+    margin: 6px 0 16px;
+    text-align: center;
+    font-size: 0.85rem;
+    font-weight: 600;
+    opacity: 0.9;
+}
+
+.fh-cat .fh-cat-foot {
+    justify-content: center;
+}

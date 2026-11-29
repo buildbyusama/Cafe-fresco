@@ -12,7 +12,7 @@ const { OrderError, createOrderFromCart, cancelOrder, markOrderPaid, sweepStaleO
 const mongoose = require('mongoose')
 const { isObjectId, escapeRegex } = require('../utils/validation')
 
-const ALLOWED_TRANSITIONS = { pending: ['completed', 'cancelled'] };
+const ALLOWED_TRANSITIONS = { pending: ['preparing', 'completed', 'cancelled'], preparing: ['completed', 'cancelled'] };
 const { DiscountError } = require('../services/discountService')
 
 
@@ -49,7 +49,7 @@ router.post('/update-status', isAdmin, authorizeRoles("admin", "manager"), async
         if (paymentStatus && !['paid', 'unpaid'].includes(paymentStatus)) {
             return res.status(400).json({ message: 'Invalid payment status value' });
         }
-        if (orderStatus && !['pending', 'completed', 'cancelled'].includes(orderStatus)) {
+        if (orderStatus && !['pending', 'preparing', 'completed', 'cancelled'].includes(orderStatus)) {
             return res.status(400).json({ message: 'Invalid order status value' });
         }
 
@@ -66,7 +66,7 @@ router.post('/update-status', isAdmin, authorizeRoles("admin", "manager"), async
         if (toStatus === fromStatus && toPayment === fromPayment) {
             return res.status(200).json({ message: 'Nothing to change', order });
         }
-        // R2: pending → completed | cancelled; completed and cancelled are final
+        // R2: pending → preparing | completed | cancelled; preparing → completed | cancelled; completed and cancelled are final
         if (toStatus !== fromStatus && !(ALLOWED_TRANSITIONS[fromStatus] || []).includes(toStatus)) {
             return res.status(409).json({ message: `A ${fromStatus} order cannot be changed to ${toStatus}` });
         }
@@ -85,7 +85,7 @@ router.post('/update-status', isAdmin, authorizeRoles("admin", "manager"), async
         }
 
         // a card order is delivered only once Stripe has taken the money
-        if (toStatus === 'completed' && order.paymentMethod === 'card' && toPayment !== 'paid') {
+        if (['preparing', 'completed'].includes(toStatus) && order.paymentMethod === 'card' && toPayment !== 'paid') {
             return res.status(409).json({ message: 'This card order is not paid yet. Wait for the payment or cancel it.' });
         }
 
@@ -161,7 +161,7 @@ router.get('/fetch', isAdmin, authorizeRoles("admin", "manager"), async (req, re
 
         // ✅ Handle Status Filtering
         if (status) {
-            const validStatuses = ['completed', 'cancelled', 'pending'];
+            const validStatuses = ['completed', 'cancelled', 'pending', 'preparing'];
             if (!validStatuses.includes(status)) {
                 return res.status(400).json({ message: 'Invalid order status' });
             }

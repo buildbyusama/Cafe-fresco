@@ -110,16 +110,18 @@ async function createOrderFromCart(userId, { shippingAddress, discountCode, paym
 async function cancelOrder(orderId, actor) {
     const current = await Order.findById(orderId);
     if (!current) throw new OrderError('Order not found', 404);
-    if (current.orderStatus !== 'pending') throw new OrderError(`A ${current.orderStatus} order cannot be cancelled`, 409);
+    // customers cancel only pending orders; the shop can also cancel one that is being prepared
+    const cancellable = actor.byType === 'customer' ? ['pending'] : ['pending', 'preparing'];
+    if (!cancellable.includes(current.orderStatus)) throw new OrderError(`A ${current.orderStatus} order cannot be cancelled`, 409);
     if (actor.byType === 'customer' && (String(current.userId) !== String(actor.byId) || current.paymentStatus !== 'unpaid')) {
         throw new OrderError('Only your own unpaid orders can be cancelled', 403);
     }
 
     const order = await Order.findOneAndUpdate(
-        { _id: orderId, orderStatus: 'pending' },
+        { _id: orderId, orderStatus: current.orderStatus },
         {
             $set: { orderStatus: 'cancelled' },
-            $push: { statusHistory: { from: 'pending', to: 'cancelled', paymentFrom: current.paymentStatus, paymentTo: current.paymentStatus, byType: actor.byType, byId: actor.byId, at: new Date() } },
+            $push: { statusHistory: { from: current.orderStatus, to: 'cancelled', paymentFrom: current.paymentStatus, paymentTo: current.paymentStatus, byType: actor.byType, byId: actor.byId, at: new Date() } },
         },
         { new: true }
     );

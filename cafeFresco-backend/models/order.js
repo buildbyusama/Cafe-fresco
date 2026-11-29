@@ -24,7 +24,7 @@ const orderSchema = new mongoose.Schema({
     },
     paymentStatus: { type: String, enum: ['unpaid', 'paid'], default: 'unpaid' },
     paymentMethod: { type: String, enum: ['card', 'cod'], default: 'cod' },
-    orderStatus: { type: String, enum: ['pending', 'completed', 'cancelled'], default: 'pending' },
+    orderStatus: { type: String, enum: ['pending', 'preparing', 'completed', 'cancelled'], default: 'pending' },
     paymentId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'payment',

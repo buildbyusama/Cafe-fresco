@@ -13,6 +13,7 @@ const STATUS_TONE = {
     paid: 'success',
     active: 'success',
     pending: 'warning',
+    preparing: 'warning',
     cancelled: 'danger',
     unpaid: 'danger',
     inactive: 'neutral'

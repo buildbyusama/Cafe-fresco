@@ -42,8 +42,15 @@ const ProductDetail = () => {
     const [submitting, setSubmitting] = useState(false);
     const [reviewError, setReviewError] = useState('');
     const [related, setRelated] = useState(null);
+    // who may review: 'loading' | 'guest' | 'none' (not received yet) | 'can' | 'done' (already reviewed)
+    const [reviewAccess, setReviewAccess] = useState('loading');
 
     const saved = p ? wishlistIds.includes(String(p._id)) : false;
+
+    // "Rate" links from Track open on #reviews: scroll there once the page has rendered
+    useEffect(() => {
+        if (status === 'ready' && window.location.hash === '#reviews') document.getElementById('reviews')?.scrollIntoView({ block: 'start' });
+    }, [status]);
     useDocumentTitle(status === 'ready' ? p.title : status === 'notfound' ? 'Product not found' : 'Menu');
 
     // The URL id is the source of truth (refresh, shared links and related dishes all work)
@@ -54,6 +61,13 @@ const ProductDetail = () => {
         setRating(0);
         setReviewText('');
         setReviewError('');
+        setReviewAccess('loading');
+        apiFetch('/review/status').then(({ ok, status: st, data }) => {
+            if (st === 401) return setReviewAccess('guest');
+            if (!ok) return setReviewAccess('none');
+            if ((data.reviewed || []).includes(String(id))) return setReviewAccess('done');
+            setReviewAccess((data.received || []).includes(String(id)) ? 'can' : 'none');
+        });
         const ctrl = new AbortController();
         apiFetch(`/product/${id}`, { signal: ctrl.signal })
             .then((r) => {
@@ -181,6 +195,7 @@ const ProductDetail = () => {
             return;
         }
         toast.success(data.message);
+        setReviewAccess('done');
         setRating(0);
         setReviewText('');
         fetchReviews();
@@ -350,9 +365,21 @@ const ProductDetail = () => {
                                 ))
                             )}
 
+                            {reviewAccess === 'done' && (
+                                <p className="fd-form fd-form-hint" data-testid="review-done"><i className="bi bi-check-circle" /> Thanks, you&apos;ve reviewed this dish.</p>
+                            )}
+                            {reviewAccess === 'guest' && (
+                                <p className="fd-form fd-form-hint" data-testid="review-locked">
+                                    <Link to={`/login?next=${encodeURIComponent(`/product/${id}`)}`}>Log in</Link> to review a dish you&apos;ve received.
+                                </p>
+                            )}
+                            {reviewAccess === 'none' && (
+                                <p className="fd-form fd-form-hint" data-testid="review-locked">You can review this dish once an order with it has been delivered to you.</p>
+                            )}
+                            {reviewAccess === 'can' && (
                             <form className="fd-form" onSubmit={handleSubmitReview}>
                                 <h3>Write a review</h3>
-                                <p className="fd-form-hint">Reviews are open to customers who have received this dish.</p>
+                                <p className="fd-form-hint">You received this dish, so tell others how it was.</p>
                                 <div className="star-rating" role="radiogroup" aria-label="Your rating" onMouseLeave={() => setHover(0)}>
                                     {[1, 2, 3, 4, 5].map((s) => (
                                         <button
@@ -386,6 +413,7 @@ const ProductDetail = () => {
                                 </div>
                                 {reviewError && <div className="fd-error" role="alert">{reviewError}</div>}
                             </form>
+                            )}
                         </div>
                     </div>
                 </section>

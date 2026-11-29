@@ -57,6 +57,20 @@ router.post('/add/:productId', isLogged, async (req, res) => {
     }
 });
 
+// What the logged-in customer may review: products from their completed orders, and the ones already reviewed
+router.get('/status', isLogged, async (req, res) => {
+    try {
+        const userId = req.user.userId;
+        const [received, reviewed] = await Promise.all([
+            orderModel.distinct('products.productId', { userId, orderStatus: 'completed' }),
+            reviewModal.distinct('product', { user: userId }),
+        ]);
+        res.json({ received: received.map(String), reviewed: reviewed.map(String) });
+    } catch (error) {
+        res.status(500).json({ message: 'Server error' });
+    }
+});
+
 // Public review list: first name only, never the email (rule C6)
 router.get('/all/:productId', async (req, res) => {
     try {

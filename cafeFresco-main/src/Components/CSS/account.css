@@ -327,6 +327,22 @@
     font-weight: 600;
 }
 
+.fx-rate,
+.fx-rated {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.fx-rate { background: #fff4d6; color: #8a5a00; text-decoration: none; }
+.fx-rate:hover { background: #ffe9a8; color: #6b4500; }
+.fx-rated { color: #1e7a45; }
+
 .fx-order-foot {
     display: flex;
     flex-wrap: wrap;

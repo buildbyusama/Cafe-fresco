@@ -35,11 +35,13 @@ const Track = () => {
     const [payingId, setPayingId] = useState(null);
     const [cancellingId, setCancellingId] = useState(null);
     const [confirmOrder, setConfirmOrder] = useState(null);
+    const [reviewed, setReviewed] = useState([]); // product ids this customer has already reviewed
 
     const getHistory = async () => {
         setLoading(true);
         setError(false);
-        const { ok, status, data } = await apiFetch(`/order/user/history?page=${page}`);
+        const [{ ok, status, data }, rv] = await Promise.all([apiFetch(`/order/user/history?page=${page}`), apiFetch('/review/status')]);
+        if (rv.ok) setReviewed(rv.data.reviewed || []);
         if (ok) {
             setOrders(data.orders || []);
             setTotalPages(data.totalPages || 1);
@@ -163,6 +165,12 @@ const Track = () => {
                                                 <img src={imgUrl(line.productId?.image)} alt="" onError={onImgError} loading="lazy" />
                                                 <span className="fx-line-name">{lineTitle(line)}</span>
                                                 <span className="fx-qty">× {line.quantity}</span>
+                                                {/* delivered orders: rate each dish once, on its product page */}
+                                                {order.orderStatus === 'completed' && line.productId?._id && (
+                                                    reviewed.includes(String(line.productId._id))
+                                                        ? <span className="fx-rated" data-testid="rated"><i className="bi bi-check-circle" /> Reviewed</span>
+                                                        : <Link className="fx-rate" data-testid="rate-link" to={`/product/${line.productId._id}#reviews`}><i className="bi bi-star" /> Rate</Link>
+                                                )}
                                             </li>
                                         ))}
                                     </ul>

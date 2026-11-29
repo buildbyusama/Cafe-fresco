@@ -26,7 +26,7 @@ export default function ChatLauncher() {
         <>
             {open && (
                 <Suspense fallback={<div className="cc-panel cc-loading" aria-busy="true"><span className="cc-typing"><i /><i /><i /></span></div>}>
-                    <ChatPanel onClose={close} greeting={chatbot.greeting} />
+                    <ChatPanel onClose={close} greeting={chatbot.greeting?.trim() || "Hi! I'm the Cafe Fresco assistant. Ask me about dishes, deals or your order."} />
                 </Suspense>
             )}
             {!open && (

@@ -40,7 +40,7 @@ const OrderDashboard = () => {
     const [searchTerm, setSearchTerm] = useState(searchParams.get('q') || '');
     const [debouncedSearch, setDebouncedSearch] = useState(searchParams.get('q') || '');
     const [paymentStatus, setPaymentStatus] = useState(() => pick('paymentStatus', ['paid', 'unpaid']));
-    const [orderStatus, setOrderStatus] = useState(() => pick('status', ['pending', 'preparing', 'completed', 'cancelled']));
+    const [orderStatus, setOrderStatus] = useState(() => pick('status', ['pending', 'preparing', 'on_the_way', 'completed', 'cancelled']));
     const [year, setYear] = useState('');
     const [month, setMonth] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
@@ -159,7 +159,7 @@ const OrderDashboard = () => {
                     sx={{ minWidth: { lg: 320 } }}
                 />
                 <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap', rowGap: 1.5 }}>
-                    {filterSelect('Status', orderStatus, setOrderStatus, [['pending', 'Pending'], ['preparing', 'Preparing'], ['completed', 'Completed'], ['cancelled', 'Cancelled']])}
+                    {filterSelect('Status', orderStatus, setOrderStatus, [['pending', 'Pending'], ['preparing', 'Preparing'], ['on_the_way', 'On the way'], ['completed', 'Completed'], ['cancelled', 'Cancelled']])}
                     {filterSelect('Payment', paymentStatus, setPaymentStatus, [['paid', 'Paid'], ['unpaid', 'Unpaid']])}
                     {filterSelect('Month', month, setMonth, MONTHS.map((m, i) => [i + 1, m]))}
                     {filterSelect('Year', year, setYear, Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i).map((y) => [y, y]), 110)}
@@ -256,11 +256,14 @@ const OrderDashboard = () => {
                         // leaving "completed" undoes a "paid" picked for it (paid needs completed)
                         onChange={(e) => setEditOrder({ ...editOrder, orderStatus: e.target.value, ...(e.target.value !== 'completed' && { paymentStatus: editOrder.fromPayment }) })}
                     >
-                        {/* Only moves allowed by the server: pending → preparing | completed | cancelled; preparing → completed | cancelled */}
+                        {/* Only moves allowed by the server: forward only (pending → preparing → on the way → completed), cancel until completed */}
                         <MenuItem value="pending" disabled={editOrder?.fromStatus !== 'pending'}>Pending</MenuItem>
                         {/* a card order is prepared only after Stripe has taken the payment */}
                         <MenuItem value="preparing" disabled={!['pending', 'preparing'].includes(editOrder?.fromStatus) || (editOrder?.paymentMethod === 'card' && editOrder?.fromPayment !== 'paid')}>
                             {editOrder?.paymentMethod === 'card' && editOrder?.fromPayment !== 'paid' ? 'Preparing (waiting for card payment)' : 'Preparing'}
+                        </MenuItem>
+                        <MenuItem value="on_the_way" disabled={!['pending', 'preparing', 'on_the_way'].includes(editOrder?.fromStatus) || (editOrder?.paymentMethod === 'card' && editOrder?.fromPayment !== 'paid')}>
+                            {editOrder?.paymentMethod === 'card' && editOrder?.fromPayment !== 'paid' ? 'On the way (waiting for card payment)' : 'On the way'}
                         </MenuItem>
                         {/* a card order can be completed only after Stripe has taken the payment */}
                         <MenuItem value="completed" disabled={editOrder?.fromStatus === 'cancelled' || (editOrder?.paymentMethod === 'card' && editOrder?.fromPayment !== 'paid')}>

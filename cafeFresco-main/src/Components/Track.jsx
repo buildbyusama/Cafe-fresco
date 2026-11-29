@@ -14,10 +14,11 @@ const shortId = (id) => `#${String(id).slice(-6).toUpperCase()}`;
 const lineTitle = (line) => line.title || line.productId?.title || 'Removed product';
 const when = (d) => new Date(d).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-// Placed → Preparing (the shop set it, or it is paid) → Delivered.
+// Placed → Preparing (the shop set it, or it is paid) → On the way → Delivered.
 // Preparing orders can't be cancelled by the customer, matching the Cancel button.
 const progress = (o) => {
-    if (o.orderStatus === 'completed') return 3;
+    if (o.orderStatus === 'completed') return 4;
+    if (o.orderStatus === 'on_the_way') return 3;
     if (o.orderStatus === 'preparing' || o.paymentStatus === 'paid') return 2;
     return 1;
 };
@@ -138,7 +139,7 @@ const Track = () => {
                                             <span className="fx-when">{when(order.createdAt)}</span>
                                         </div>
                                         <div className="fx-pills">
-                                            <span className={`fx-pill st-${order.orderStatus}`} data-testid="order-status">{order.orderStatus}</span>
+                                            <span className={`fx-pill st-${order.orderStatus}`} data-testid="order-status">{order.orderStatus.replace(/_/g, ' ')}</span>
                                             <span className={`fx-pill pay-${order.paymentStatus}`} data-testid="payment-status">{order.paymentStatus}</span>
                                         </div>
                                     </header>
@@ -147,9 +148,9 @@ const Track = () => {
                                         <p className="fx-cancelled"><i className="bi bi-x-circle" /> This order was cancelled.</p>
                                     ) : (
                                         <ol className="fx-track" aria-label="Order progress">
-                                            {['Placed', 'Preparing', 'Delivered'].map((s, i) => (
+                                            {['Placed', 'Preparing', 'On the way', 'Delivered'].map((s, i) => (
                                                 <li key={s} className={i < step ? 'is-done' : ''} aria-current={i === step - 1 ? 'step' : undefined}>
-                                                    <span><i className={`bi ${['bi-receipt', 'bi-fire', 'bi-house-check'][i]}`} /></span>
+                                                    <span><i className={`bi ${['bi-receipt', 'bi-fire', 'bi-bicycle', 'bi-house-check'][i]}`} /></span>
                                                     {s}
                                                 </li>
                                             ))}

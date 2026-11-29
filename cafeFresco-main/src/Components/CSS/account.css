@@ -217,6 +217,7 @@
 
 .fx-pill.st-pending { background: #fff4d6; color: #8a5a00; }
 .fx-pill.st-preparing { background: #ffe9d6; color: #9a4a00; }
+.fx-pill.st-on_the_way { background: #e3efff; color: #1d4f91; }
 .fx-pill.st-completed, .fx-pill.pay-paid { background: #e8f6ee; color: #1e7a45; }
 .fx-pill.st-cancelled { background: #fdecec; color: #b42318; }
 
@@ -225,7 +226,7 @@
     margin: 0;
     padding: 0;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     position: relative;
 }
 

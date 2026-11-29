@@ -14,6 +14,7 @@ const STATUS_TONE = {
     active: 'success',
     pending: 'warning',
     preparing: 'warning',
+    on_the_way: 'warning',
     cancelled: 'danger',
     unpaid: 'danger',
     inactive: 'neutral'
@@ -22,7 +23,7 @@ const STATUS_TONE = {
 export default function StatusPill({ status, label, tone }) {
     const key = String(status || '').toLowerCase();
     const t = TONES[tone || STATUS_TONE[key] || 'neutral'];
-    const text = label ?? (key ? key.charAt(0).toUpperCase() + key.slice(1) : '—');
+    const text = label ?? (key ? (key.charAt(0).toUpperCase() + key.slice(1)).replace(/_/g, ' ') : '—');
     return (
         <Box
             component="span"

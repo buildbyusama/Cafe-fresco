@@ -20,8 +20,33 @@ const DOCX_MAX_ENTRIES = 2000;
 
 const DAMAGED = "This PDF couldn't be read. It may be damaged; try saving it again.";
 
-// Separate process: a crash in the PDF library (it happens on malformed files) can't take the server down
+const TOO_SLOW = 'This PDF took too long to read. Try saving it again or upload it as a Word file.';
+const PASSWORD = 'This PDF is password-protected. Remove the password and upload it again.';
+
+// On Vercel: read in this process. The separate-process helper can't run there (the bundler only ships files
+// the code loads directly, so the helper and the PDF library were missing); each request is isolated anyway.
+// This static require is also what makes the bundler include pdf-parse.
+async function pdfTextInProcess(buffer) {
+    const { PDFParse } = require('pdf-parse');
+    const parser = new PDFParse({ data: buffer, isEvalSupported: false });
+    let timer;
+    try {
+        const r = await Promise.race([parser.getText(), new Promise((_, reject) => { timer = setTimeout(() => reject(new ExtractError(TOO_SLOW)), PDF_TIMEOUT_MS); })]);
+        return { text: r.text, pages: r.total };
+    } catch (err) {
+        if (err instanceof ExtractError) throw err;
+        if (/password/i.test(`${err?.name} ${err?.message}`)) throw new ExtractError(PASSWORD);
+        console.error('PDF read failed:', err?.name, String(err?.message || err).slice(0, 200));
+        throw new ExtractError(DAMAGED);
+    } finally {
+        clearTimeout(timer);
+        parser.destroy().catch(() => {});
+    }
+}
+
+// Locally: separate process, so a crash in the PDF library (it happens on malformed files) can't take the server down
 function pdfText(buffer) {
+    if (process.env.VERCEL) return pdfTextInProcess(buffer);
     return new Promise((resolve, reject) => {
         const child = fork(path.join(__dirname, 'pdfWorker.js'), [], { execArgv: ['--max-old-space-size=256'], stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
         let settled = false;
@@ -32,10 +57,10 @@ function pdfText(buffer) {
             if (child.exitCode === null) child.kill('SIGKILL');
             fn();
         };
-        const timer = setTimeout(() => finish(() => reject(new ExtractError('This PDF took too long to read. Try saving it again or upload it as a Word file.'))), PDF_TIMEOUT_MS);
+        const timer = setTimeout(() => finish(() => reject(new ExtractError(TOO_SLOW))), PDF_TIMEOUT_MS);
         child.once('message', (m) => finish(() => {
             if (m.ok) return resolve({ text: m.text, pages: m.pages });
-            if (/Password/i.test(m.name) || /password/i.test(m.message)) return reject(new ExtractError('This PDF is password-protected. Remove the password and upload it again.'));
+            if (/Password/i.test(m.name) || /password/i.test(m.message)) return reject(new ExtractError(PASSWORD));
             reject(new ExtractError(DAMAGED));
         }));
         child.once('exit', () => finish(() => reject(new ExtractError(DAMAGED)))); // crashed without answering

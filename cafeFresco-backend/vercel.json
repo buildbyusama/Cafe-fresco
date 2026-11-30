@@ -7,7 +7,9 @@
             "config": {
                 "includeFiles": [
                     "dist/**",
-                    "public/**"
+                    "public/**",
+                    "node_modules/pdf-parse/dist/pdf-parse/cjs/pdf.worker.mjs",
+                    "node_modules/@napi-rs/**"
                 ]
             }
         }

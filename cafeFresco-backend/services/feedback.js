@@ -38,11 +38,15 @@ const LEXICON = {
         bad: /\b(dirty|unhygienic|unclean|hair|insect|bug|cockroach|fly|flies|smell(ed|y)? (bad|off)|food poisoning|sick|stomach|vomit)\b/i,
     },
 };
-const POSITIVE = /\b(great|good|love(d)?|amazing|excellent|delicious|tasty|perfect|fresh|best|awesome|fantastic|nice|yummy|recommend|friendly|quick|fast|hot)\b/gi;
-const NEGATIVE = /\b(bad|worst|terrible|awful|horrible|disgusting|cold|late|rude|dirty|stale|bland|overpriced|never|disappointed|disappointing|poor|slow|raw|burnt|soggy|sick)\b/gi;
+const POSITIVE = /\b(great|good|love(d)?|amazing|excellent|delicious|tasty|perfect|fresh|best|awesome|fantastic|nice|yummy|recommend|friendly|quick|fast|hot|enjoy(ed)?|happy|wonderful)\b/gi;
+const NEGATIVE = /\b(bad|worst|terrible|awful|horrible|disgusting|cold|late|rude|dirty|stale|bland|overpriced|disappointed|disappointing|poor|slow|raw|burnt|soggy|sick)\b/gi;
+// "not bad", "nothing missing", "never late": a negated complaint word is not a complaint
+const NEGATED = /\b(not|never|no|nothing|wasn'?t|isn'?t|weren'?t|without)\s+(\w+\s+)?(bad|cold|late|rude|dirty|stale|bland|overpriced|missing|slow|raw|burnt|soggy|greasy|oily|dry|expensive|salty|complaints?|issues?|problems?)\b/gi;
+// words that can describe a dish people like ("cold coffee", "dry rub"): on a positive review they are not complaints
+const AMBIGUOUS = /\b(cold|dry|old|raw|fly|flies|sick|slow|missing|frozen|soft)\b/i;
 
 function rulesAnalyze(text, rating) {
-    const t = String(text || '');
+    const t = String(text || '').replace(NEGATED, ' ');
     const pos = (t.match(POSITIVE) || []).length;
     const neg = (t.match(NEGATIVE) || []).length;
     // the star rating is the strongest signal; the words move it a little
@@ -53,14 +57,15 @@ function rulesAnalyze(text, rating) {
     const topics = [];
     const complaints = [];
     for (const k of TOPICS) {
-        const bad = LEXICON[k].bad.test(t);
+        const hit = t.match(LEXICON[k].bad);
+        const bad = Boolean(hit) && !(sentiment === 'positive' && AMBIGUOUS.test(hit[0]) && !t.replace(hit[0], '').match(LEXICON[k].bad));
         if (bad || LEXICON[k].mentions.test(t)) topics.push(k);
         if (bad) complaints.push(k);
     }
     // an unhappy review with no clear topic is about the food itself
     if (sentiment === 'negative' && !complaints.length) complaints.push(topics.find((x) => x !== 'price') || 'food_quality');
     for (const c of complaints) if (!topics.includes(c)) topics.push(c);
-    return { sentiment, score, topics, complaints, summary: t.replace(/\s+/g, ' ').trim().slice(0, 120), by: 'rules' };
+    return { sentiment, score, topics, complaints, summary: String(text || '').replace(/\s+/g, ' ').trim().slice(0, 120), by: 'rules' };
 }
 
 // ---------- AI reader ----------
@@ -259,10 +264,22 @@ async function summary(range = '30d') {
         sentimentScore: Math.round((t.score || 0) * 100) / 100,
         complaintsByTopic,
         topicLabels: TOPIC_LABEL,
-        weekly: weekly.map((w) => ({ week: w._id, positive: w.positive, neutral: w.neutral, negative: w.negative, avgRating: Math.round(w.avgRating * 10) / 10 })),
+        weekly: fillWeeks(from, weekly),
         mostComplained,
         pending,
     };
+}
+
+// every ISO week in the range, with zeros for weeks without reviews (so the chart doesn't skip quiet weeks)
+function fillWeeks(from, rows) {
+    const byWeek = new Map(rows.map((w) => [w._id, w]));
+    const out = [];
+    for (let at = moment.tz(from, TZ).startOf('isoWeek'); at.isSameOrBefore(now(), 'day'); at.add(1, 'week')) {
+        const key = at.format('GGGG-[W]WW');
+        const w = byWeek.get(key);
+        out.push({ week: key, positive: w?.positive || 0, neutral: w?.neutral || 0, negative: w?.negative || 0, avgRating: w ? Math.round(w.avgRating * 10) / 10 : null });
+    }
+    return out;
 }
 
 // ---------- weekly satisfaction report ----------
@@ -344,6 +361,8 @@ async function suggestions(report) {
 async function weeklyReport(offset = 1) {
     const { start, end } = weekBounds(offset);
     const prev = weekBounds(offset + 1);
+    // this week so far is compared with the same days of last week, not the whole of last week
+    if (offset === 0) prev.end = prev.start.clone().add(now().diff(start));
     const [cur, before] = await Promise.all([periodStats(start, end), periodStats(prev.start, prev.end)]);
     const dishes = await dishTable(cur.match, 50);
     const [neg, pos] = await Promise.all([

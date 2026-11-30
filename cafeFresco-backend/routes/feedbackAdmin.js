@@ -23,7 +23,7 @@ router.get('/summary', ...viewers, async (req, res) => {
 // ?week=0 this week so far, 1 last week (default), up to 12 weeks back
 router.get('/report', ...viewers, async (req, res) => {
     try {
-        const week = Math.min(12, Math.max(0, parseInt(req.query.week ?? '1', 10) || 0));
+        const week = Math.min(12, Math.max(0, Number.isNaN(parseInt(req.query.week, 10)) ? 1 : parseInt(req.query.week, 10)));
         res.json(await feedback.weeklyReport(week));
     } catch (err) {
         console.error('Feedback report failed:', err);

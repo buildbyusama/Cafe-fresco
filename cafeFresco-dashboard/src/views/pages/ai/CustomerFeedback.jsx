@@ -69,6 +69,13 @@ export default function CustomerFeedback() {
     const [analyzing, setAnalyzing] = useState(false);
     const [reload, setReload] = useState(0);
 
+    // a complaint alert opened from the bell links here with ?product=<id>, also while this page is already open
+    const urlProduct = params.get('product') || '';
+    useEffect(() => {
+        setFilters((f) => (f.product === urlProduct ? f : { ...f, product: urlProduct }));
+        setPage(1);
+    }, [urlProduct]);
+
     useEffect(() => {
         setData(null);
         apiFetch(`/feedback/admin/summary?range=${range}`).then(setData).catch((e) => setError(e.message));

@@ -16,7 +16,7 @@ export const mask = (d) => {
     return v ? `•••• ${v.slice(-4)}` : '';
 };
 
-// Balance (on hold / available / requested), the payout request form, and the open request
+// Balance (waiting for delivery / available / requested), the payout request form, and the open request
 export default function PayoutPanel({ stats, program, payoutDetails, openRequest, onChange }) {
     const c = stats.commission;
     const saved = payoutDetails || {};
@@ -65,7 +65,7 @@ export default function PayoutPanel({ stats, program, payoutDetails, openRequest
             <h2>Your balance</h2>
             <div className="pp-bal-grid">
                 <div><span>Available to withdraw</span><b data-testid="bal-available">{formatMoney(c.available)}</b></div>
-                <div><span>On hold</span><b>{formatMoney(c.onHold)}</b><small>{c.nextRelease ? `Next release ${day(c.nextRelease)}` : `${program.holdDays} days after delivery`}</small></div>
+                <div><span>Waiting for delivery</span><b>{formatMoney(c.pending)}</b><small>Available once delivered</small></div>
                 <div><span>Requested</span><b>{formatMoney(c.requested)}</b></div>
             </div>
 
@@ -87,7 +87,7 @@ export default function PayoutPanel({ stats, program, payoutDetails, openRequest
                             ? `You can withdraw ${formatMoney(c.available)} now.`
                             : c.available > 0
                               ? `You can request once ${formatMoney(program.minPayout)} is available (${formatMoney(program.minPayout - c.available)} to go).`
-                              : `Commission becomes available ${program.holdDays} days after the order is delivered, then you can request it here.`}
+                              : 'Commission becomes available as soon as an order is delivered (Completed). Then you can request it here.'}
                     </p>
                 </>
             ) : (

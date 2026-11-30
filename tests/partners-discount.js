@@ -22,7 +22,7 @@ const ADDRESS = { fullName: 'Test Buyer', phone: '03001234567', city: 'Lahore', 
     const db = m.connection.db;
     const admin = ck((await req('POST', '/admin/login', { email: process.env.ADMIN_SEED_EMAIL, password: process.env.ADMIN_SEED_PASSWORD })).r);
     const program = async (body) => req('PUT', '/partners/admin/program', body, admin);
-    await program({ commissionRate: 10, cookieDays: 30, windowDays: 60, minPayout: 10, holdDays: 0, enabled: true, customerDiscount: 10, customerDiscountScope: 'first' });
+    await program({ commissionRate: 10, cookieDays: 30, windowDays: 60, minPayout: 10, enabled: true, customerDiscount: 10, customerDiscountScope: 'first' });
     const reg = async (n, ref) => { const x = await req('POST', '/user/register', { name: 'Test ' + n, email: em(n), password: 'Test@12345', ref }); return ck(x.r); };
     const product = (await (await fetch(B + '/product/featured')).json())[0];
     const order = async (cookie, extra = {}) => {
@@ -108,7 +108,7 @@ const ADDRESS = { fullName: 'Test Buyer', phone: '03001234567', city: 'Lahore', 
     await db.collection('carts').deleteMany({ userId: { $in: uids } });
     await db.collection('notifications').deleteMany({ $or: [{ type: 'partner', name: 'Promo Partner' }, { type: 'order', message: /Test cust/ }] });
     await db.collection('users').deleteMany({ _id: { $in: uids } });
-    await req('PUT', '/partners/admin/program', { holdDays: 14, customerDiscount: 10, customerDiscountScope: 'first', minPayout: 10, commissionRate: 10, enabled: true }, admin); // leave the program at its defaults
+    await req('PUT', '/partners/admin/program', { customerDiscount: 10, customerDiscountScope: 'first', minPayout: 10, commissionRate: 10, enabled: true }, admin); // leave the program at its defaults
     console.log(fails ? `${fails} FAILED` : 'ALL PASSED');
     await m.disconnect();
     process.exit(fails ? 1 : 0);

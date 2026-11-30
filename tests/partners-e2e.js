@@ -28,10 +28,10 @@ async function signup(page, name, email, next = '/') {
     const errs = [];
     const watch = (p, who) => p.on('pageerror', (e) => errs.push(`${who}: ${e.message}`));
 
-    // known program settings for this walk-through (14-day hold, 10% / 10%)
+    // known program settings for this walk-through (10% / 10%)
     {
         const lr = await fetch(API + '/admin/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: process.env.ADMIN_SEED_EMAIL, password: process.env.ADMIN_SEED_PASSWORD }) });
-        await fetch(API + '/partners/admin/program', { method: 'PUT', headers: { 'content-type': 'application/json', cookie: lr.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ') }, body: JSON.stringify({ holdDays: 14, commissionRate: 10, customerDiscount: 10, customerDiscountScope: 'first', minPayout: 10, enabled: true }) });
+        await fetch(API + '/partners/admin/program', { method: 'PUT', headers: { 'content-type': 'application/json', cookie: lr.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ') }, body: JSON.stringify({ commissionRate: 10, customerDiscount: 10, customerDiscountScope: 'first', minPayout: 10, enabled: true }) });
     }
 
     // ---- influencer applies on the shop
@@ -129,14 +129,10 @@ async function signup(page, name, email, next = '/') {
     const val = (label) => stats.find((s) => s.includes(label))?.split('\n').find((l) => /\d/.test(l) && !/%|per|pending|ready|minimum|waiting/i.test(l)) || '';
     ok(/\b1\b/.test(val('Link clicks')) && /\b1\b/.test(val('Signups')) && /\b1\b/.test(val('Orders')), 'dashboard: 1 click, 1 signup, 1 order');
     ok(stats.some((s) => s.includes('Sales generated') && s.includes('120')) && stats.some((s) => s.includes('Earned') && s.includes('12')), 'dashboard: $120 sales, $12 earned');
-    ok((await inf.locator('.pp-table tbody tr').count()) === 1 && /On hold until/.test(await inf.locator('.pp-table').innerText()), 'referred order shows "On hold until …" (14-day hold)');
-    ok((await inf.locator('.pp-req-btn').isDisabled()) && /On hold/.test(await inf.getByTestId('payout-panel').innerText()), 'Request payout disabled while on hold');
+    ok((await inf.locator('.pp-table tbody tr').count()) === 1 && /Available/.test(await inf.locator('.pp-table').innerText()), 'delivered order shows "Available" straight away');
+    ok(/\$12\.00/.test(await inf.getByTestId('bal-available').innerText()) && !(await inf.locator('.pp-req-btn').isDisabled()), '$12 available, Request payout enabled');
 
-    // ---- 14 days later: the partner requests a payout to their bank
-    await db.collection('commissions').updateOne({ order: orderId }, { $set: { availableAt: new Date(Date.now() - 1000) } });
-    await inf.reload();
-    await wait(inf, 3000);
-    ok(/\$12\.00/.test(await inf.getByTestId('bal-available').innerText()) && /Available/.test(await inf.locator('.pp-table').innerText()), 'after the hold: $12 available');
+    // ---- the partner requests a payout to their bank
     await inf.locator('.pp-req-btn').click();
     await wait(inf, 800);
     const form = inf.getByTestId('payout-form');
@@ -170,7 +166,7 @@ async function signup(page, name, email, next = '/') {
     ok((await db.collection('commissions').findOne({ order: orderId })).status === 'paid', 'request paid: commission paid');
     await adm.getByRole('tab', { name: 'Settings & rules' }).click();
     await wait(adm, 1500);
-    ok(/Payout requests:/.test(await adm.innerText('body')) && /Hold before payout/.test(await adm.innerText('body')), 'settings tab shows the hold and payout rules');
+    ok(/Payout requests:/.test(await adm.innerText('body')) && !/Hold before payout/.test(await adm.innerText('body')), 'settings show the payout rules, no hold setting');
     await adm.screenshot({ path: `${SHOT}/pp-admin-settings.png`, fullPage: true });
 
     await inf.reload();

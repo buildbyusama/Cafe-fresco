@@ -11,7 +11,6 @@ const commissionSchema = new mongoose.Schema({
     status: { type: String, enum: ['pending', 'approved', 'paid', 'void'], default: 'pending', index: true },
     voidReason: { type: String, default: '' },
     approvedAt: { type: Date },
-    availableAt: { type: Date }, // approvedAt + hold: from then on it can be requested / paid
     payout: { type: mongoose.Schema.Types.ObjectId, ref: 'payout', default: null }, // the request or payout holding it
 }, { timestamps: true });
 

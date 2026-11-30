@@ -126,7 +126,7 @@ export default function PartnerProgram() {
                             {off > 0 && <li><i className="bi bi-stars" /> <span>Your customers get <b>{off}% off {offWhen}</b>, applied automatically. If they also have a discount code, they get whichever is bigger.</span></li>}
                             <li><i className="bi bi-hourglass-split" /> <span>Commission is <b>pending</b> once an order is paid and <b>approved</b> when it&apos;s delivered.</span></li>
                             <li><i className="bi bi-x-octagon" /> <span>Cancelled or refunded orders don&apos;t earn commission.</span></li>
-                            <li><i className="bi bi-wallet2" /> <span>Commission becomes available <b>{program?.holdDays ?? 14} days after delivery</b> (our refund window). Once you have <b>{formatMoney(program?.minPayout ?? 10)}</b> available, request a payout to your bank, JazzCash or EasyPaisa account. We send it and show the reference on your dashboard.</span></li>
+                            <li><i className="bi bi-wallet2" /> <span>Commission becomes available <b>as soon as the order is delivered</b>. Once you have <b>{formatMoney(program?.minPayout ?? 10)}</b> available, request a payout to your bank, JazzCash or EasyPaisa account. We send it and show the reference on your dashboard.</span></li>
                             <li><i className="bi bi-shield-check" /> <span>You can&apos;t refer your own account. Spam or misleading promotion can get an account suspended.</span></li>
                         </ul>
                     </aside>

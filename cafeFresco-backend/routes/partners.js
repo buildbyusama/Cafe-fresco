@@ -25,7 +25,7 @@ const publicPartner = (p) => ({ _id: p._id, name: p.name, email: p.email, social
 router.get('/program', async (req, res) => {
     try {
         const p = await svc.getProgram();
-        res.json({ enabled: p.enabled, commissionRate: p.commissionRate, cookieDays: p.cookieDays, windowDays: p.windowDays, minPayout: p.minPayout, holdDays: p.holdDays, customerDiscount: p.customerDiscount, customerDiscountScope: p.customerDiscountScope });
+        res.json({ enabled: p.enabled, commissionRate: p.commissionRate, cookieDays: p.cookieDays, windowDays: p.windowDays, minPayout: p.minPayout, customerDiscount: p.customerDiscount, customerDiscountScope: p.customerDiscountScope });
     } catch (err) {
         fail(res, err, 'load the program');
     }
@@ -80,21 +80,18 @@ router.get('/me', isLogged, async (req, res) => {
                 Commission.find({ partner: p._id }).sort({ createdAt: -1 }).limit(50).populate('order', 'orderStatus createdAt').lean(),
                 Payout.find({ partner: p._id, status: { $ne: 'cancelled' } }).sort({ createdAt: -1 }).limit(50).lean(),
             ]);
-            const now = Date.now();
-            const holdMs = (program.holdDays ?? 14) * 864e5;
             Object.assign(out, {
                 link: `${svc.shopUrl()}/?ref=${p.code}`,
                 rate: p.commissionRate ?? program.commissionRate,
-                program: { cookieDays: program.cookieDays, windowDays: program.windowDays, minPayout: program.minPayout, holdDays: program.holdDays, customerDiscount: program.customerDiscount, customerDiscountScope: program.customerDiscountScope },
+                program: { cookieDays: program.cookieDays, windowDays: program.windowDays, minPayout: program.minPayout, customerDiscount: program.customerDiscount, customerDiscountScope: program.customerDiscountScope },
                 payoutDetails: p.payoutDetails?.method ? p.payoutDetails : null,
                 openRequest: payouts.find((x) => x.status === 'requested') ? publicPayout(payouts.find((x) => x.status === 'requested')) : null,
                 stats,
                 // no customer names or emails: order reference, amounts and status only
                 commissions: commissions.map((c) => {
-                    const availableAt = c.availableAt || (c.approvedAt ? new Date(new Date(c.approvedAt).getTime() + holdMs) : null);
-                    // what the partner sees: pending → on hold (until date) → available → requested → paid / void
-                    const stage = c.status !== 'approved' ? c.status : c.payout ? 'requested' : availableAt && availableAt.getTime() > now ? 'hold' : 'available';
-                    return { _id: c._id, order: `#${String(c.order?._id || c.order).slice(-6).toUpperCase()}`, orderStatus: c.order?.orderStatus || null, orderTotal: c.orderTotal, rate: c.rate, amount: c.amount, status: c.status, stage, availableAt, voidReason: c.voidReason, createdAt: c.createdAt };
+                    // what the partner sees: pending (not delivered) → available → requested → paid, or void
+                    const stage = c.status !== 'approved' ? c.status : c.payout ? 'requested' : 'available';
+                    return { _id: c._id, order: `#${String(c.order?._id || c.order).slice(-6).toUpperCase()}`, orderStatus: c.order?.orderStatus || null, orderTotal: c.orderTotal, rate: c.rate, amount: c.amount, status: c.status, stage, voidReason: c.voidReason, createdAt: c.createdAt };
                 }),
                 payouts: payouts.map(publicPayout),
             });

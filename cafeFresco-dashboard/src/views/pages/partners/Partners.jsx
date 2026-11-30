@@ -208,7 +208,7 @@ function PartnerDrawer({ id, onClose, onChange, minPayout }) {
     };
 
     const p = d?.partner;
-    const due = d?.stats?.commission.available || 0; // past the hold, not in a request
+    const due = d?.stats?.commission.available || 0; // delivered, not in a request
     return (
         <Drawer anchor="right" open={!!id} onClose={onClose} PaperProps={{ sx: { width: { xs: '100%', sm: 480 }, p: 2.5 } }}>
             <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
@@ -277,7 +277,7 @@ function PartnerDrawer({ id, onClose, onChange, minPayout }) {
                                 {p.status === 'approved' && <Button variant="outlined" color="error" disabled={busy} onClick={() => setAsk('suspend')}>Suspend</Button>}
                                 {p.status === 'suspended' && <Button variant="outlined" disabled={busy} onClick={() => act(`/partners/admin/partners/${id}/approve`, {}, 'Reactivated')}>Reactivate</Button>}
                             </Stack>
-                            <Typography sx={{ fontSize: '0.75rem', color: '#8A877F' }}>{formatMoney(d.stats.commission.available)} available · {formatMoney(d.stats.commission.onHold)} on hold · {formatMoney(d.stats.commission.requested)} requested{due > 0 && due < minPayout ? ` · below the minimum payout (${formatMoney(minPayout)})` : ''}</Typography>
+                            <Typography sx={{ fontSize: '0.75rem', color: '#8A877F' }}>{formatMoney(d.stats.commission.available)} available · {formatMoney(d.stats.commission.pending)} waiting for delivery · {formatMoney(d.stats.commission.requested)} requested{due > 0 && due < minPayout ? ` · below the minimum payout (${formatMoney(minPayout)})` : ''}</Typography>
                             {p.payoutDetails && (
                                 <Box sx={{ p: 1.25, bgcolor: '#FAF9F6', borderRadius: '10px' }}>
                                     <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', mb: 0.25 }}>Pay to</Typography>
@@ -481,7 +481,7 @@ function ProgramSettings({ program, onSaved }) {
         setSaving(true);
         setErrors({});
         try {
-            const r = await apiFetch('/partners/admin/program', { method: 'PUT', body: { enabled: f.enabled, commissionRate: Number(f.commissionRate), cookieDays: Number(f.cookieDays), windowDays: Number(f.windowDays), minPayout: Number(f.minPayout), holdDays: Number(f.holdDays), customerDiscount: Number(f.customerDiscount), customerDiscountScope: f.customerDiscountScope } });
+            const r = await apiFetch('/partners/admin/program', { method: 'PUT', body: { enabled: f.enabled, commissionRate: Number(f.commissionRate), cookieDays: Number(f.cookieDays), windowDays: Number(f.windowDays), minPayout: Number(f.minPayout), customerDiscount: Number(f.customerDiscount), customerDiscountScope: f.customerDiscountScope } });
             notify.success(r.message);
             onSaved();
         } catch (e) {
@@ -501,7 +501,6 @@ function ProgramSettings({ program, onSaved }) {
                 {num('cookieDays', 'Link attribution window', 'days', 'A signup counts for a partner if it comes this many days after clicking their link.')}
                 {num('windowDays', 'Commission window', 'days', 'Orders placed this many days after signup earn commission.')}
                 {num('minPayout', 'Minimum payout', '', 'Available balance a partner needs before they can request a payout.')}
-                {num('holdDays', 'Hold before payout', 'days', 'Commission becomes available this many days after the order is delivered (refund window).')}
                 {num('customerDiscount', 'Discount for referred customers', '%', 'Applied automatically at checkout to customers who signed up with a partner. 0 turns it off.')}
                 <TextField select label="Customer discount applies to" value={f.customerDiscountScope || 'first'} onChange={set('customerDiscountScope')} helperText="Every order within the commission window costs more; first order is the usual choice.">
                     <MenuItem value="first">Their first order only</MenuItem>
@@ -515,7 +514,7 @@ function ProgramSettings({ program, onSaved }) {
                     <li><b>Who counts:</b> new customers who sign up with the partner&apos;s code, or within {f.cookieDays} days of clicking their link. Existing accounts never count. A partner can&apos;t refer their own account or email.</li>
                     <li><b>Which orders:</b> paid orders placed within {f.windowDays} days of the customer signing up. Commission = rate × what the customer paid after discounts. The rate is fixed when the order is paid.</li>
                     <li><b>Customer discount:</b> {Number(f.customerDiscount) > 0 ? <>referred customers get {f.customerDiscount}% off {f.customerDiscountScope === 'window' ? `every order for ${f.windowDays} days` : 'their first order'}, automatically. It doesn&apos;t stack with discount codes: the bigger one applies, and a code that isn&apos;t used stays available. A cancelled first order gives the discount back. Commission is on the price after the discount.</> : 'off.'}</li>
-                    <li><b>Pending → approved → available:</b> pending once paid, approved when the order is delivered (Completed), and available to withdraw {f.holdDays} days later, so refunds can still be handled.</li>
+                    <li><b>Pending → available:</b> pending once paid, and available to withdraw as soon as the order is delivered (Completed).</li>
                     <li><b>Payout requests:</b> the partner requests their available balance (at least {formatMoney(Number(f.minPayout) || 0)}) and gives bank or JazzCash / EasyPaisa details. Send the money, then mark the request paid with the transfer reference, or reject it with a reason (the balance goes back to the partner). One open request per partner; they can cancel it.</li>
                     <li><b>Cancellations &amp; refunds:</b> a cancelled order voids its commission automatically, including orders cancelled after payment (refunded). For refunds made outside the system, void the commission by hand.</li>
                     <li><b>Paid is final:</b> once a commission is in a payout it can&apos;t be voided; settle any later refund with the partner directly.</li>

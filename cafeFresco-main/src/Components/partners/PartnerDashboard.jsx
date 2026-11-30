@@ -7,11 +7,10 @@ import { apiFetch } from '../../api';
 import { formatMoney } from '../../utils/price';
 import PayoutPanel, { mask } from './PayoutPanel';
 
-// what a commission row shows: pending → on hold (until date) → available → requested → paid, or void
+// what a commission row shows: pending → available (delivered) → requested → paid, or void
 const STAGE = {
     pending: ['Pending', 'Paid, waiting for delivery'],
-    hold: ['On hold', 'Delivered; becomes available after the hold'],
-    available: ['Available', 'You can request this now'],
+    available: ['Available', 'Delivered: you can request this now'],
     requested: ['Requested', 'In your payout request'],
     paid: ['Paid', 'Included in a payout'],
     void: ['Void', 'Cancelled or refunded']
@@ -102,7 +101,7 @@ export default function PartnerDashboard() {
                         ['bi-bag-check', 'Orders', stats.orders, 'Paid orders from your customers'],
                         ['bi-graph-up-arrow', 'Sales generated', formatMoney(stats.sales), 'What your customers paid'],
                         ['bi-cash-coin', 'Earned', formatMoney(stats.commission.earned), `${formatMoney(stats.commission.pending)} pending delivery`],
-                        ['bi-wallet2', 'Paid to you', formatMoney(stats.commission.paid), stats.commission.available ? `${formatMoney(stats.commission.available)} ready to withdraw` : stats.commission.onHold ? `${formatMoney(stats.commission.onHold)} on hold` : 'No balance waiting']
+                        ['bi-wallet2', 'Paid to you', formatMoney(stats.commission.paid), stats.commission.available ? `${formatMoney(stats.commission.available)} ready to withdraw` : stats.commission.pending ? `${formatMoney(stats.commission.pending)} waiting for delivery` : 'No balance waiting']
                     ].map(([icon, label, value, hint]) => (
                         <div className="pp-stat" key={label}>
                             <i className={`bi ${icon}`} />
@@ -129,7 +128,7 @@ export default function PartnerDashboard() {
                                                 <td>{day(c.createdAt)}</td>
                                                 <td>{formatMoney(c.orderTotal)}</td>
                                                 <td><b>{formatMoney(c.amount)}</b> <small>({c.rate}%)</small></td>
-                                                <td><span className={`pp-pill st-${c.stage}`} title={c.voidReason || STAGE[c.stage][1]}>{STAGE[c.stage][0]}{c.stage === 'hold' && c.availableAt ? ` until ${new Date(c.availableAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : ''}</span></td>
+                                                <td><span className={`pp-pill st-${c.stage}`} title={c.voidReason || STAGE[c.stage][1]}>{STAGE[c.stage][0]}</span></td>
                                             </tr>
                                         ))}
                                     </tbody>

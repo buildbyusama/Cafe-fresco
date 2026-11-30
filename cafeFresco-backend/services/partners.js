@@ -6,7 +6,7 @@
 //   of clicking the partner's link. Only new accounts; a partner can't refer their own account or email.
 // - Orders the referred customer places within `windowDays` of signing up earn `rate`% of what the customer
 //   paid (after discounts), once the order is paid. The rate is fixed when the order is paid.
-// - pending (paid, not delivered) → approved (delivered) → available after `holdDays` (refund window) →
+// - pending (paid, not delivered) → approved (delivered: can be requested right away) →
 //   requested by the partner (with bank / wallet details) → paid by an admin (or the request is rejected).
 // - A cancelled order (including one cancelled after payment, i.e. refunded) voids its commission.
 //   Admins can void an unpaid commission by hand (e.g. a refund made outside the system). Paid commissions are final.
@@ -48,7 +48,6 @@ async function updateProgram(body) {
     num('cookieDays', 1, 365);
     num('windowDays', 1, 3650);
     num('minPayout', 0, 100000);
-    num('holdDays', 0, 90);
     num('customerDiscount', 0, 50);
     if (body.customerDiscountScope !== undefined) {
         if (!['first', 'window'].includes(body.customerDiscountScope)) throw new PartnerError('Choose first order or every order', 400, { customerDiscountScope: 'Invalid' });
@@ -222,7 +221,6 @@ async function syncOrder(orderOrId) {
                     amount: round2((total * rate) / 100),
                     status: order.orderStatus === 'completed' ? 'approved' : 'pending',
                     approvedAt: order.orderStatus === 'completed' ? new Date() : undefined,
-                    availableAt: order.orderStatus === 'completed' ? releaseDate(program) : undefined,
                 });
             } catch (err) {
                 if (err?.code === 11000) return Commission.findOne({ order: order._id }); // a parallel call created it
@@ -232,7 +230,6 @@ async function syncOrder(orderOrId) {
         if (existing.status === 'pending' && order.orderStatus === 'completed') {
             existing.status = 'approved';
             existing.approvedAt = new Date();
-            existing.availableAt = releaseDate(await getProgram());
             await existing.save();
         }
         return existing;
@@ -266,15 +263,8 @@ async function voidCommission(id, reason) {
 }
 
 // ---------- payouts ----------
-const DAY = 864e5;
-const releaseDate = (program, from = new Date()) => new Date(from.getTime() + (program.holdDays ?? 14) * DAY);
-// approved, not in a request/payout, and past the hold (rows without availableAt use approvedAt + hold)
-const availableQuery = (partnerId, program, at = new Date()) => ({
-    partner: partnerId,
-    status: 'approved',
-    payout: null,
-    $or: [{ availableAt: { $lte: at } }, { availableAt: null, approvedAt: { $lte: new Date(at.getTime() - (program.holdDays ?? 14) * DAY) } }],
-});
+// delivered (approved) commission that isn't in a request or payout yet: the partner can withdraw it
+const availableQuery = (partnerId) => ({ partner: partnerId, status: 'approved', payout: null });
 
 const METHODS = { bank: 'Bank transfer', jazzcash: 'JazzCash', easypaisa: 'EasyPaisa' };
 function validatePayoutDetails(body) {
@@ -304,7 +294,7 @@ async function requestPayout(userId, body) {
     const details = validatePayoutDetails(body);
     if (await Payout.exists({ partner: partner._id, status: 'requested' })) throw new PartnerError('You already have a payout request waiting. We will pay it soon.', 409);
     const program = await getProgram();
-    const due = await Commission.find(availableQuery(partner._id, program)).lean();
+    const due = await Commission.find(availableQuery(partner._id)).lean();
     const amount = round2(due.reduce((n, c) => n + c.amount, 0));
     if (!due.length) throw new PartnerError('Nothing is available to withdraw yet', 409);
     if (amount < program.minPayout) throw new PartnerError(`Your available balance (${amount}) is below the minimum payout (${program.minPayout})`, 409);
@@ -371,9 +361,9 @@ async function createPayout(partnerId, adminId, { method = '', reference = '', n
     if (!partner) throw new PartnerError('Partner not found', 404);
     if (await Payout.exists({ partner: partnerId, status: 'requested' })) throw new PartnerError('This partner has a payout request waiting: pay it from Payout requests', 409);
     const program = await getProgram();
-    const due = await Commission.find(availableQuery(partnerId, program)).lean();
+    const due = await Commission.find(availableQuery(partnerId)).lean();
     const amount = round2(due.reduce((n, c) => n + c.amount, 0));
-    if (!due.length) throw new PartnerError('Nothing to pay: no commission has passed the hold period', 409);
+    if (!due.length) throw new PartnerError('Nothing to pay: no delivered commission waiting', 409);
     if (amount < program.minPayout) throw new PartnerError(`The available balance (${amount}) is below the minimum payout (${program.minPayout})`, 409);
     const d = partner.payoutDetails || {};
     const payout = await Payout.create({ partner: partnerId, status: 'paid', amount, commissions: due.map((c) => c._id), method: String(method || METHODS[d.method] || '').slice(0, 60), details: { accountTitle: d.accountTitle || '', bankName: d.bankName || '', accountNumber: d.accountNumber || '', mobile: d.mobile || '' }, reference: String(reference).slice(0, 120), note: String(note).slice(0, 300), paidBy: adminId, paidAt: new Date() });
@@ -403,14 +393,12 @@ async function mailPartner(partnerId, subject, html) {
 // ---------- figures ----------
 async function partnerStats(partnerId) {
     const id = typeof partnerId === 'string' ? new (require('mongoose').Types.ObjectId)(partnerId) : partnerId;
-    const program = await getProgram();
-    const [clicks, signups, byStatus, available, requested, nextHeld] = await Promise.all([
+    const [clicks, signups, byStatus, available, requested] = await Promise.all([
         PartnerClick.countDocuments({ partner: id }),
         User.countDocuments({ referredBy: id }),
         Commission.aggregate([{ $match: { partner: id } }, { $group: { _id: '$status', n: { $sum: 1 }, sales: { $sum: '$orderTotal' }, amount: { $sum: '$amount' } } }]),
-        Commission.aggregate([{ $match: availableQuery(id, program) }, { $group: { _id: null, amount: { $sum: '$amount' } } }]),
+        Commission.aggregate([{ $match: availableQuery(id) }, { $group: { _id: null, amount: { $sum: '$amount' } } }]),
         Commission.aggregate([{ $match: { partner: id, status: 'approved', payout: { $ne: null } } }, { $group: { _id: null, amount: { $sum: '$amount' } } }]),
-        Commission.find({ partner: id, status: 'approved', payout: null, availableAt: { $gt: new Date() } }).sort({ availableAt: 1 }).limit(1).select('availableAt amount').lean(),
     ]);
     const s = Object.fromEntries(byStatus.map((x) => [x._id, x]));
     const live = ['pending', 'approved', 'paid'];
@@ -421,11 +409,9 @@ async function partnerStats(partnerId) {
         sales: round2(live.reduce((n, k) => n + (s[k]?.sales || 0), 0)),
         commission: {
             pending: round2(s.pending?.amount || 0),
-            approved: round2(s.approved?.amount || 0), // earned, not paid yet (on hold + available + requested)
-            available: round2(available[0]?.amount || 0), // past the hold, can be requested now
+            approved: round2(s.approved?.amount || 0), // earned (delivered), not paid yet: available + requested
+            available: round2(available[0]?.amount || 0), // delivered, can be requested now
             requested: round2(requested[0]?.amount || 0), // in an open payout request
-            onHold: round2((s.approved?.amount || 0) - (available[0]?.amount || 0) - (requested[0]?.amount || 0)),
-            nextRelease: nextHeld[0]?.availableAt || null,
             paid: round2(s.paid?.amount || 0),
             earned: round2((s.approved?.amount || 0) + (s.paid?.amount || 0)),
             void: s.void?.n || 0,
@@ -436,4 +422,4 @@ async function partnerStats(partnerId) {
 
 const shopUrl = () => (process.env.EMAIL_USER_URL || process.env.CLIENT_URL || '').replace(/\/+$/, '');
 
-module.exports = { requestPayout, cancelRequest, rejectRequest, payRequest, validatePayoutDetails, availableQuery, releaseDate, METHODS, referralOffer, PartnerError, PLATFORMS, getProgram, updateProgram, apply, review, makeCode, recordClick, attachReferral, isValidCode, syncOrder, voidCommission, createPayout, partnerStats, shopUrl };
+module.exports = { requestPayout, cancelRequest, rejectRequest, payRequest, validatePayoutDetails, availableQuery, METHODS, referralOffer, PartnerError, PLATFORMS, getProgram, updateProgram, apply, review, makeCode, recordClick, attachReferral, isValidCode, syncOrder, voidCommission, createPayout, partnerStats, shopUrl };

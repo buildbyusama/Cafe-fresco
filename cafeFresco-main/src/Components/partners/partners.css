@@ -478,7 +478,6 @@
 .pp-payouts li div small {
     display: block;
 }
-.pp-pill.st-hold { background: #fff4d6; color: #8a5a00; }
 .pp-pill.st-available { background: #e8f6ee; color: #1e7a45; }
 .pp-pill.st-requested { background: #e3efff; color: #1d4f91; }
 @media (max-width: 600px) {

@@ -1,4 +1,4 @@
-// Partner payouts: 14-day hold, payout requests with bank / wallet details, admin pay / reject, partner cancel.
+// Partner payouts: payable once the order is Completed, payout requests with bank / wallet details, admin pay / reject, partner cancel.
 // Needs a local backend on :3090 with DB_URI=mongodb://127.0.0.1:27017/cafefresco MAIL_DISABLED=true. Cleans up after itself.
 const BE = __dirname + '/../cafeFresco-backend/';
 require(BE + 'node_modules/dotenv').config({ path: BE + '.env' });
@@ -15,15 +15,13 @@ const req = async (method, p, body, cookie = '') => {
 };
 const T = Date.now();
 const em = (n) => `pp-${n}-${T}@example.com`;
-const DAY = 864e5;
 const BANK = { method: 'bank', accountTitle: 'Ayesha Khan', bankName: 'Meezan Bank', accountNumber: 'PK36 MEZN 0001 2345 6789 0123' };
 
 (async () => {
     await m.connect('mongodb://127.0.0.1:27017/cafefresco');
     const db = m.connection.db;
     const admin = ck((await req('POST', '/admin/login', { email: process.env.ADMIN_SEED_EMAIL, password: process.env.ADMIN_SEED_PASSWORD })).r);
-    ok((await req('PUT', '/partners/admin/program', { holdDays: 120 }, admin)).s === 400, 'hold above 90 days rejected');
-    await req('PUT', '/partners/admin/program', { commissionRate: 10, minPayout: 10, holdDays: 14, customerDiscount: 0, enabled: true }, admin);
+    await req('PUT', '/partners/admin/program', { commissionRate: 10, minPayout: 10, customerDiscount: 0, enabled: true }, admin);
     const reg = async (n, ref) => ck((await req('POST', '/user/register', { name: 'Test ' + n, email: em(n), password: 'Test@12345', ref })).r);
 
     // partner + referred customer + 3 delivered orders (10% of 100, 50, 30)
@@ -35,27 +33,28 @@ const BANK = { method: 'bank', accountTitle: 'Ayesha Khan', bankName: 'Meezan Ba
     const fan = await db.collection('users').findOne({ email: em('fan') });
     const tpl = await db.collection('orders').findOne();
     const orders = [];
-    for (const total of [100, 50, 30]) {
-        const id = (await db.collection('orders').insertOne({ ...tpl, _id: undefined, idempotencyKey: undefined, statusHistory: [], stockRestored: false, discountCode: null, referralCode: null, userId: fan._id, products: [tpl.products[0]], subtotal: total, totalAmount: total, orderStatus: 'pending', paymentStatus: 'unpaid', paymentMethod: 'cod', paymentId: null, stripePaymentIntentId: null, createdAt: new Date(), updatedAt: new Date() })).insertedId;
-        await req('POST', '/order/update-status', { orderId: String(id), orderStatus: 'completed', paymentStatus: 'paid' }, admin);
-        orders.push(id);
-    }
-    const coms = await db.collection('commissions').find({ partner: pid }).toArray();
-    ok(coms.length === 3 && coms.every((c) => c.availableAt && Math.abs(c.availableAt - c.approvedAt - 14 * DAY) < 5000), 'delivered → approved, available 14 days later');
+    const mkOrder = async (total) => (await db.collection('orders').insertOne({ ...tpl, _id: undefined, idempotencyKey: undefined, statusHistory: [], stockRestored: false, discountCode: null, referralCode: null, userId: fan._id, products: [tpl.products[0]], subtotal: total, totalAmount: total, orderStatus: 'pending', paymentStatus: 'unpaid', paymentMethod: 'cod', paymentId: null, stripePaymentIntentId: null, createdAt: new Date(), updatedAt: new Date() })).insertedId;
+    for (const total of [100, 50, 30]) orders.push(await mkOrder(total));
 
-    // 1. on hold
+    // 1. paid but not delivered yet: nothing to withdraw
+    for (const id of orders) await req('POST', '/order/update-status', { orderId: String(id), orderStatus: 'preparing' }, admin);
+    const cardPaid = await mkOrder(40);
+    await require(BE + 'services/orderService').markOrderPaid(cardPaid, { id: 'pi_pp_' + T, status: 'succeeded', amount_received: 4000, currency: 'usd' });
     let me = (await req('GET', '/partners/me', null, pc)).j;
-    ok(me.stats.commission.onHold === 18 && me.stats.commission.available === 0 && me.stats.commission.nextRelease, `on hold 18, available 0, next release ${String(me.stats.commission.nextRelease).slice(0, 10)}`);
-    ok(me.commissions.every((c) => c.stage === 'hold'), 'each commission shows "on hold"');
+    ok(me.stats.commission.pending === 4 && me.stats.commission.available === 0, 'paid, not delivered: 4 pending, 0 available');
+    ok(me.commissions.some((c) => c.stage === 'pending'), 'commission shows "Pending" until delivery');
     let x = await req('POST', '/partners/me/payouts', BANK, pc);
-    ok(x.s === 409 && /Nothing is available/.test(x.j.message), 'request during the hold refused');
+    ok(x.s === 409 && /Nothing is available/.test(x.j.message), 'request before delivery refused');
     x = await req('POST', `/partners/admin/partners/${pid}/payout`, { reference: 'X' }, admin);
-    ok(x.s === 409 && /hold/.test(x.j.message), 'admin cannot pay held commission either');
+    ok(x.s === 409, 'admin cannot pay undelivered commission either');
+    await req('POST', '/order/update-status', { orderId: String(cardPaid), orderStatus: 'cancelled' }, admin);
 
-    // 2. 14 days pass for two of them
-    await db.collection('commissions').updateMany({ order: { $in: orders.slice(0, 2) } }, { $set: { availableAt: new Date(Date.now() - 1000) } });
+    // 2. marked Completed: available right away (no hold)
+    await req('POST', '/order/update-status', { orderId: String(orders[0]), orderStatus: 'completed', paymentStatus: 'paid' }, admin);
+    await req('POST', '/order/update-status', { orderId: String(orders[1]), orderStatus: 'completed', paymentStatus: 'paid' }, admin);
     me = (await req('GET', '/partners/me', null, pc)).j;
-    ok(me.stats.commission.available === 15 && me.stats.commission.onHold === 3, 'after 14 days: 15 available, 3 still on hold');
+    ok(me.stats.commission.available === 15 && me.commissions.filter((c) => c.stage === 'available').length === 2, 'completed orders: 15 available immediately');
+    ok(!('onHold' in me.stats.commission) && !('holdDays' in me.program), 'no hold in the API');
 
     // 3. validation
     x = await req('POST', '/partners/me/payouts', {}, pc);
@@ -97,9 +96,9 @@ const BANK = { method: 'bank', accountTitle: 'Ayesha Khan', bankName: 'Meezan Ba
     ok(me.stats.commission.paid === 15 && !me.openRequest && me.payouts[0].status === 'paid' && me.payouts[0].reference === 'IBFT-55021', 'partner sees it paid with the reference');
 
     // 6. wallet request → rejected → available again; cancel by partner
+    await req('POST', '/order/update-status', { orderId: String(orders[2]), orderStatus: 'completed', paymentStatus: 'paid' }, admin);
     const o4 = (await db.collection('orders').insertOne({ ...tpl, _id: undefined, idempotencyKey: undefined, statusHistory: [], userId: fan._id, products: [tpl.products[0]], subtotal: 200, totalAmount: 200, orderStatus: 'pending', paymentStatus: 'unpaid', paymentMethod: 'cod', paymentId: null, stripePaymentIntentId: null, discountCode: null, createdAt: new Date(), updatedAt: new Date() })).insertedId;
     await req('POST', '/order/update-status', { orderId: String(o4), orderStatus: 'completed', paymentStatus: 'paid' }, admin);
-    await db.collection('commissions').updateMany({ partner: pid, status: 'approved' }, { $set: { availableAt: new Date(Date.now() - 1000) } });
     x = await req('POST', '/partners/me/payouts', { method: 'jazzcash', accountTitle: 'Ayesha Khan', mobile: '0300-1234567' }, pc);
     ok(x.s === 201 && x.j.request.amount === 23 && x.j.request.details.mobile === '03001234567', 'JazzCash request 23 (3 + 20)');
     x = await req('POST', `/partners/admin/payout-requests/${x.j.request._id}/reject`, { reason: 'Wallet name does not match' }, admin);
@@ -128,7 +127,6 @@ const BANK = { method: 'bank', accountTitle: 'Ayesha Khan', bankName: 'Meezan Ba
     // 8. admin manual payout pays only cleared commission, using saved details
     const o5 = (await db.collection('orders').insertOne({ ...tpl, _id: undefined, idempotencyKey: undefined, statusHistory: [], userId: fan._id, products: [tpl.products[0]], subtotal: 150, totalAmount: 150, orderStatus: 'pending', paymentStatus: 'unpaid', paymentMethod: 'cod', paymentId: null, stripePaymentIntentId: null, discountCode: null, createdAt: new Date(), updatedAt: new Date() })).insertedId;
     await req('POST', '/order/update-status', { orderId: String(o5), orderStatus: 'completed', paymentStatus: 'paid' }, admin);
-    await db.collection('commissions').updateOne({ order: o5 }, { $set: { availableAt: new Date(Date.now() - 1000) } });
     x = await req('POST', `/partners/admin/partners/${pid}/payout`, { reference: 'CASH-1' }, admin);
     ok(x.s === 201 && x.j.payout.amount === 15 && x.j.payout.method === 'Bank transfer' && x.j.payout.details.bankName === 'Meezan Bank', 'admin direct payout 15 using saved bank details');
     const paidTab = (await req('GET', `/partners/admin/payouts?partner=${pid}`, null, admin)).j;
@@ -141,7 +139,7 @@ const BANK = { method: 'bank', accountTitle: 'Ayesha Khan', bankName: 'Meezan Ba
     for (const c of ['payments', 'orders', 'carts']) await db.collection(c).deleteMany({ userId: { $in: uids } });
     await db.collection('notifications').deleteMany({ type: 'partner', name: 'Ayesha Khan' });
     await db.collection('users').deleteMany({ _id: { $in: uids } });
-    await req('PUT', '/partners/admin/program', { customerDiscount: 10, holdDays: 14 }, admin);
+    await req('PUT', '/partners/admin/program', { customerDiscount: 10 }, admin);
     console.log(fails ? `${fails} FAILED` : 'ALL PASSED');
     await m.disconnect();
     process.exit(fails ? 1 : 0);

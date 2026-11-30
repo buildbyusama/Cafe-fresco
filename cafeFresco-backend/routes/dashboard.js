@@ -32,7 +32,8 @@ router.get('/dashboard', ...viewers, async (req, res) => {
         const [totalEarnings, totalCompletedOrders, totalPendingOrders, totalOrdersThisMonth, totalOrdersThisYear, refundDue] = await Promise.all([
             sumRevenue(),
             Order.countDocuments({ orderStatus: "completed" }),
-            Order.countDocuments({ orderStatus: "pending" }),
+            // open = not finished yet: pending, preparing or on the way
+            Order.countDocuments({ orderStatus: { $in: ['pending', 'preparing', 'on_the_way'] } }),
             Order.countDocuments({ createdAt: rangeOf('month'), orderStatus: { $ne: 'cancelled' } }),
             Order.countDocuments({ createdAt: rangeOf('year'), orderStatus: { $ne: 'cancelled' } }),
             Order.countDocuments({ orderStatus: 'cancelled', paymentStatus: 'paid' }),

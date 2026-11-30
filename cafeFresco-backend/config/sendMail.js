@@ -11,7 +11,7 @@ const sendOrderMail = async (order, user) => {
             <p><strong>Order ID:</strong> ${order._id}</p>
             <p><strong>Amount:</strong> $${Number(order.totalAmount).toFixed(2)}</p>
             <p><strong>Payment:</strong> ${order.paymentMethod === 'card' ? 'Card' : 'Cash on delivery'} (${order.paymentStatus})</p>
-            <p>We’ll notify you when your order is shipped.</p>
+            <p>You can follow it any time in <a href="${(process.env.EMAIL_USER_URL || '').replace(/\/+$/, '')}/track">My orders</a>: placed, preparing, on the way, delivered.</p>
         `
     };
 

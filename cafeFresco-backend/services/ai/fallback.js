@@ -94,7 +94,7 @@ function answer(results) {
             parts.push(`We serve: ${(data.categories || []).map((c) => c.title).join(', ')}.`);
         } else if (name === 'get_my_orders' || name === 'get_order_status') {
             const orders = data.orders || [];
-            parts.push(orders.length ? orders.map((o) => `Order **#${o.shortId}** is **${o.status}** (${o.payment}), total ${money(o.total)}.`).join('\n') : data.message || "I couldn't find that order on your account.");
+            parts.push(orders.length ? orders.map((o) => `Order **#${o.shortId}** is **${String(o.status).replace(/_/g, ' ')}** (${o.payment}), total ${money(o.total)}.`).join('\n') : data.message || "I couldn't find that order on your account.");
         } else if (name === 'get_my_cart') {
             parts.push(data.lines?.length ? `Your cart has ${data.lines.length} item(s), subtotal ${money(data.subtotal)}.` : 'Your cart is empty.');
         } else if (name === 'get_store_info') {

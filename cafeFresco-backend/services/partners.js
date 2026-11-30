@@ -30,6 +30,8 @@ class PartnerError extends Error {
 }
 
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+// money as the shop shows it (CURRENCY from the environment, e.g. usd → $12.50)
+const money = (n) => new Intl.NumberFormat('en-US', { style: 'currency', currency: (process.env.CURRENCY || 'usd').toUpperCase() }).format(Number(n) || 0);
 
 // ---------- settings ----------
 async function getProgram() {
@@ -297,7 +299,7 @@ async function requestPayout(userId, body) {
     const due = await Commission.find(availableQuery(partner._id)).lean();
     const amount = round2(due.reduce((n, c) => n + c.amount, 0));
     if (!due.length) throw new PartnerError('Nothing is available to withdraw yet', 409);
-    if (amount < program.minPayout) throw new PartnerError(`Your available balance (${amount}) is below the minimum payout (${program.minPayout})`, 409);
+    if (amount < program.minPayout) throw new PartnerError(`Your available balance (${money(amount)}) is below the minimum payout (${money(program.minPayout)})`, 409);
     const reqDoc = await Payout.create({ partner: partner._id, status: 'requested', amount, commissions: due.map((c) => c._id), method: METHODS[details.method], details, requestedAt: new Date() });
     const res = await Commission.updateMany({ _id: { $in: due.map((c) => c._id) }, status: 'approved', payout: null }, { $set: { payout: reqDoc._id } });
     if (res.modifiedCount !== due.length) {
@@ -314,7 +316,7 @@ async function requestPayout(userId, body) {
         partner.payoutDetails = details;
         await partner.save();
     }
-    await require('./alerts').alert({ type: 'partner', name: partner.name, message: `${partner.name} requested a payout of ${reqDoc.amount} (${reqDoc.method})`, link: '/admin/partners?tab=requests', key: `payout:${reqDoc._id}`, windowMs: 60 * 1000 });
+    await require('./alerts').alert({ type: 'partner', name: partner.name, message: `${partner.name} requested a payout of ${money(reqDoc.amount)} (${reqDoc.method})`, link: '/admin/partners?tab=requests', key: `payout:${reqDoc._id}`, windowMs: 60 * 1000 });
     return reqDoc;
 }
 
@@ -333,7 +335,7 @@ async function rejectRequest(requestId, adminId, reason) {
     const reqDoc = await Payout.findOneAndUpdate({ _id: requestId, status: 'requested' }, { $set: { status: 'rejected', rejectReason: String(reason || '').trim().slice(0, 300), paidBy: adminId } }, { new: true });
     if (!reqDoc) throw new PartnerError('This request is no longer open', 409);
     await release(reqDoc);
-    mailPartner(reqDoc.partner, 'Your Cafe Fresco payout request', `<p>We couldn't process your payout request of ${reqDoc.amount}.${reqDoc.rejectReason ? ` Reason: ${esc(reqDoc.rejectReason)}` : ''}</p><p>Your balance is available again on your partner dashboard.</p>`);
+    mailPartner(reqDoc.partner, 'Your Cafe Fresco payout request', `<p>We couldn't process your payout request of ${money(reqDoc.amount)}.${reqDoc.rejectReason ? ` Reason: ${esc(reqDoc.rejectReason)}` : ''}</p><p>Your balance is available again on your partner dashboard.</p>`);
     return reqDoc;
 }
 
@@ -351,7 +353,7 @@ async function payRequest(requestId, adminId, { reference = '', note = '' } = {}
     reqDoc.commissions = paid.map((c) => c._id);
     reqDoc.amount = round2(paid.reduce((n, c) => n + c.amount, 0));
     await reqDoc.save();
-    mailPartner(reqDoc.partner, 'You got paid by Cafe Fresco', `<p>We sent <b>${reqDoc.amount}</b> by ${esc(reqDoc.method)}. Reference: <b>${esc(reqDoc.reference)}</b>.</p><p>It may take a little while to show in your account.</p>`);
+    mailPartner(reqDoc.partner, 'You got paid by Cafe Fresco', `<p>We sent <b>${money(reqDoc.amount)}</b> by ${esc(reqDoc.method)}. Reference: <b>${esc(reqDoc.reference)}</b>.</p><p>It may take a little while to show in your account.</p>`);
     return reqDoc;
 }
 
@@ -364,7 +366,7 @@ async function createPayout(partnerId, adminId, { method = '', reference = '', n
     const due = await Commission.find(availableQuery(partnerId)).lean();
     const amount = round2(due.reduce((n, c) => n + c.amount, 0));
     if (!due.length) throw new PartnerError('Nothing to pay: no delivered commission waiting', 409);
-    if (amount < program.minPayout) throw new PartnerError(`The available balance (${amount}) is below the minimum payout (${program.minPayout})`, 409);
+    if (amount < program.minPayout) throw new PartnerError(`The available balance (${money(amount)}) is below the minimum payout (${money(program.minPayout)})`, 409);
     const d = partner.payoutDetails || {};
     const payout = await Payout.create({ partner: partnerId, status: 'paid', amount, commissions: due.map((c) => c._id), method: String(method || METHODS[d.method] || '').slice(0, 60), details: { accountTitle: d.accountTitle || '', bankName: d.bankName || '', accountNumber: d.accountNumber || '', mobile: d.mobile || '' }, reference: String(reference).slice(0, 120), note: String(note).slice(0, 300), paidBy: adminId, paidAt: new Date() });
     // only commissions still available are claimed (a parallel payout can't pay the same one twice)

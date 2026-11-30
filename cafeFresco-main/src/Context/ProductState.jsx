@@ -233,13 +233,15 @@ const ProductState = (props) => {
         const t = setTimeout(async () => {
             const { ok, data } = await apiFetch('/discount/best', { method: 'POST' });
             if (!alive || !ok || !data.code) return;
+            // a referred customer's partner discount is bigger: the order wouldn't use this code, so don't offer it
+            if (referralOffer && round2((subtotal * referralOffer.percent) / 100) >= data.discountAmount) return;
             if (await applyDiscount(data.code, { silent: true })) {
                 setAutoApplied(true);
                 toast.success(`We applied ${data.code} for you`);
             }
         }, 500);
         return () => { alive = false; clearTimeout(t); };
-    }, [authStatus, cartLoaded, cartKey, appliedCode]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [authStatus, cartLoaded, cartKey, appliedCode, referralOffer]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // partner program: the referred customer's automatic discount (re-checked when the cart changes: a placed order empties it)
     useEffect(() => {

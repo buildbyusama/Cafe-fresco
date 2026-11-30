@@ -16,7 +16,11 @@ const check = (name, ok, detail = '') => {
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== '' ? `  - ${detail}` : ''}`);
     if (!ok) failures++;
 };
-const connect = () => mongoose.connect(process.env.DB_URI);
+// Tests create and delete users, products and orders: never against a remote (live) database
+const connect = () => {
+    if (!/^mongodb:\/\/(127\.0\.0\.1|localhost)[:/]/.test(process.env.DB_URI || '')) throw new Error('Tests only run against a local database (DB_URI=mongodb://127.0.0.1:27017/...)');
+    return mongoose.connect(process.env.DB_URI);
+};
 const done = async () => {
     console.log(`\n${failures} failures`);
     await mongoose.disconnect().catch(() => {});

@@ -8,7 +8,7 @@ const sendOrderMail = require('../config/sendMail');
 const { round2, computeLines } = require('../utils/price');
 const { validateShippingAddress } = require('../utils/validation');
 const { normalizeItems, reserveItems, restoreItems } = require('./inventoryService');
-const { validateDiscount, redeemDiscount, releaseDiscount } = require('./discountService');
+const { DiscountError, validateDiscount, redeemDiscount, releaseDiscount } = require('./discountService');
 const { record: recordEvents } = require('./events');
 
 const stripe = () => require('stripe')(process.env.STRIPE_SECRET_KEY);
@@ -51,7 +51,16 @@ async function createOrderFromCart(userId, { shippingAddress, discountCode, paym
 
     let discount = null;
     let discountAmount = 0;
-    if (discountCode) ({ discount, discountAmount } = await validateDiscount({ code: discountCode, userId, subtotal }));
+    let droppedCode = null;
+    if (discountCode) {
+        try {
+            ({ discount, discountAmount } = await validateDiscount({ code: discountCode, userId, subtotal }));
+        } catch (err) {
+            // the code stopped applying since the cart showed it (used, expired, below minimum): order without it
+            if (!(err instanceof DiscountError)) throw err;
+            droppedCode = { code: String(discountCode).toUpperCase(), reason: err.message };
+        }
+    }
 
     // partner program: a referred customer's automatic discount. No stacking: the bigger one wins,
     // and a code that loses is not redeemed (the customer keeps it for later).
@@ -109,7 +118,7 @@ async function createOrderFromCart(userId, { shippingAddress, discountCode, paym
         notifyAdmins(user?.name || 'Customer', `New order #${String(order._id).slice(-6).toUpperCase()} from ${user?.name || 'a customer'}`, order._id);
         // one purchase signal per line, only for a new order (replays return earlier)
         recordEvents(order.products.map((l) => ({ userId, type: 'purchase', productId: l.productId, quantity: l.quantity })));
-        return { order, replayed: false };
+        return { order, replayed: false, droppedCode };
     } catch (err) {
         if (redeemed) await releaseDiscount({ discountId: discount._id, userId });
         if (reserved.length) await restoreItems(reserved);

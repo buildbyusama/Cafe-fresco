@@ -51,6 +51,7 @@ const PaymentForm = ({ totalPrice = 0, originalTotal = 0, retryOrder = null, onD
             paymentMethod: method,
             ...(appliedCode ? { discountCode: appliedCode } : {}),
         }, { 'Idempotency-Key': idempotencyKey.current });
+        if (data.discountDropped) toast(`Code ${data.discountDropped.code} no longer applies (${data.discountDropped.reason}). Your total is ${formatMoney(data.order.totalAmount)}.`, { duration: 6000 });
         return data.order;
     };
 

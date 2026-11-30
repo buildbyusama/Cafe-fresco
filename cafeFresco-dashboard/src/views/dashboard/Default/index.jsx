@@ -101,7 +101,7 @@ export default function Dashboard() {
                   tone="amber"
                   isLoading={isLoading}
                   total={DashboardApi.totalPendingOrders}
-                  label="Total Pending Order"
+                  label="Open Orders (not delivered yet)"
                   icon={<IconBuildingStore size={22} stroke={1.7} />}
                   adornment={<IconClock size={28} stroke={1.6} color="#F5B400" />}
                 />

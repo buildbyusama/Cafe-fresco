@@ -27,8 +27,8 @@ router.post('/create', isLogged, async (req, res) => {
     try {
         const { shippingAddress, discountCode, paymentMethod } = req.body;
         const idempotencyKey = req.get('Idempotency-Key') || undefined;
-        const { order, replayed } = await createOrderFromCart(req.user.userId, { shippingAddress, discountCode, paymentMethod, idempotencyKey });
-        res.status(replayed ? 200 : 201).json({ message: 'Order created successfully', order });
+        const { order, replayed, droppedCode } = await createOrderFromCart(req.user.userId, { shippingAddress, discountCode, paymentMethod, idempotencyKey });
+        res.status(replayed ? 200 : 201).json({ message: 'Order created successfully', order, ...(droppedCode ? { discountDropped: droppedCode } : {}) });
     } catch (error) {
         if (error instanceof DiscountError) {
             return res.status(error.status).json({ message: error.message, fields: { discountCode: error.message } });
@@ -117,6 +117,10 @@ router.post('/update-status', isAdmin, authorizeRoles("admin", "manager"), async
             return res.status(409).json({ message: 'Order was changed by someone else. Reload and try again.' });
         }
 
+        // cash on delivery: the payment record follows the order once the cash is in
+        if (toPayment === 'paid' && fromPayment !== 'paid' && updated.paymentMethod === 'cod' && updated.paymentId) {
+            await require('../models/payment').updateOne({ _id: updated.paymentId, paymentStatus: 'Pending' }, { $set: { paymentStatus: 'Completed' } });
+        }
         await require('../services/partners').syncOrder(updated); // partner commission: create / approve
 
         const shortId = String(orderId).slice(-6);

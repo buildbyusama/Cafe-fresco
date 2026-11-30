@@ -8,11 +8,12 @@ import other from './other'
 import workforce from './workforce';
 import inventory from './inventory';
 import ai from './ai';
+import partners from './partners';
 
 // ==============================|| MENU ITEMS ||============================== //
 
 const menuItems = {
-  items: [dashboard, Categories, Products, Orders, Permissions, User, workforce, inventory, ai, other]
+  items: [dashboard, Categories, Products, Orders, Permissions, User, workforce, inventory, ai, partners, other]
 };
 
 export default menuItems;

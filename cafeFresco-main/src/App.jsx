@@ -22,6 +22,9 @@ import { Toaster } from 'react-hot-toast';
 import { RequireAuth, GuestOnly } from './Components/RouteGuards';
 import useDocumentTitle from './hooks/useDocumentTitle';
 import ChatLauncher from './Components/chat/ChatLauncher';
+import PartnerProgram from './Components/partners/PartnerProgram';
+import PartnerDashboard from './Components/partners/PartnerDashboard';
+import useReferralCapture from './hooks/useReferralCapture';
 
 // Route-level page title (the product page sets its own from the product name)
 const Titled = ({ title, children }) => { useDocumentTitle(title); return children; };
@@ -40,6 +43,7 @@ const NotFound = () => (
 );
 
 function Layout() {
+  useReferralCapture(); // ?ref=CODE from a partner's link
 
   return (
     <>
@@ -65,6 +69,8 @@ function Layout() {
         <Route path="/address" element={<Titled title="Delivery address"><RequireAuth><Address /></RequireAuth></Titled>} />
         <Route path="/contact" element={<Titled title="Contact"><Contact /></Titled>} />
         <Route path="/about" element={<Titled title="About"><About /></Titled>} />
+        <Route path="/partners" element={<Titled title="Partner Program"><PartnerProgram /></Titled>} />
+        <Route path="/partner/dashboard" element={<Titled title="Partner dashboard"><RequireAuth><PartnerDashboard /></RequireAuth></Titled>} />
         <Route path="*" element={<NotFound />} />
         <Route path="/wishlist" element={<Titled title="Wishlist"><RequireAuth><Wishlist /></RequireAuth></Titled>} />
 

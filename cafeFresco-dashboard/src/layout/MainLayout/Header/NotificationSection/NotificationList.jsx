@@ -7,7 +7,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
 // assets
-import { IconAlertTriangle, IconCreditCard, IconMessageCircle, IconSettings, IconShieldCheck, IconShoppingBag, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconCreditCard, IconMessageCircle, IconSettings, IconShieldCheck, IconShoppingBag, IconX, IconSpeakerphone } from '@tabler/icons-react';
 
 // "just now", "5 min ago", "3 h ago", "Yesterday", "2 d ago", then a date
 export function timeAgo(value) {
@@ -34,6 +34,7 @@ const KIND = {
     system_error: { icon: IconAlertTriangle, bg: '#FDECEC', color: '#D32F2F' },
     payment_issue: { icon: IconCreditCard, bg: '#FDECEC', color: '#D32F2F' },
     feedback_alert: { icon: IconAlertTriangle, bg: '#FFF4D6', color: '#8A5A00' },
+    partner: { icon: IconSpeakerphone, bg: '#F3EEFF', color: '#6B3FD4' },
     settings: { icon: IconSettings, bg: '#F3F2EE', color: '#6B6B6B' }
 };
 

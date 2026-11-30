@@ -41,6 +41,7 @@ const Footer = () => {
                         <li><Link to="/contact">Contact</Link></li>
                         <li><Link to="/contact">Catering &amp; big orders</Link></li>
                         <li><Link to="/products">Full Menu</Link></li>
+                        <li><Link to="/partners">Join Partner Program</Link></li>
                     </ul>
                 </div>
                 <div>

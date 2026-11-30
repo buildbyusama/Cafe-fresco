@@ -117,6 +117,8 @@ router.post('/update-status', isAdmin, authorizeRoles("admin", "manager"), async
             return res.status(409).json({ message: 'Order was changed by someone else. Reload and try again.' });
         }
 
+        await require('../services/partners').syncOrder(updated); // partner commission: create / approve
+
         const shortId = String(orderId).slice(-6);
         await new notifyModel({
             name: req.admin.name,

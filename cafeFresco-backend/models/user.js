@@ -56,6 +56,9 @@ const userSchema = mongoose.Schema({
         type: Date,
         default: Date.now,
     },
+    // partner program: the partner whose link or code this customer signed up with
+    referredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'partner', default: null, index: true },
+    referredAt: { type: Date },
 });
 
 

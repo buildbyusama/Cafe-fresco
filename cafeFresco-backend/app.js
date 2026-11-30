@@ -123,6 +123,7 @@ app.use('/knowledge', require('./routes/knowledge'));
 app.use('/audit', require('./routes/audit'));
 app.use('/documents', require('./routes/documents'));
 app.use('/feedback/admin', require('./routes/feedbackAdmin'));
+app.use('/partners', require('./routes/partners'));
 
 // Unknown routes → JSON 404 (never an HTML page)
 app.use((req, res) => {

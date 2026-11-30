@@ -9,7 +9,8 @@ const LINKS = [
     ['/', 'Home'],
     ['/products', 'Menu'],
     ['/about', 'About Us'],
-    ['/contact', 'Contact']
+    ['/contact', 'Contact'],
+    ['/partners', 'Partner Program']
 ];
 
 const initials = (name = '') => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || 'U';
@@ -96,6 +97,7 @@ const Navbar = () => {
                                         <Link to="/track" role="menuitem"><i className="bi bi-truck" /> My orders</Link>
                                         <Link to="/user/profile" role="menuitem"><i className="bi bi-person" /> My profile</Link>
                                         <Link to="/wishlist" role="menuitem"><i className="bi bi-heart" /> Wishlist</Link>
+                                        <Link to="/partners" role="menuitem"><i className="bi bi-megaphone" /> Partner program</Link>
                                         <button type="button" role="menuitem" className="danger" onClick={doLogout}><i className="bi bi-box-arrow-right" /> Log out</button>
                                     </div>
                                 )}

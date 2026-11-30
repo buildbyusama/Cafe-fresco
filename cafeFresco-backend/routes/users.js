@@ -61,6 +61,8 @@ router.post('/register', vpnDetect, async (req, res) => {
             phone,
         });
 
+        // partner program: credit the partner whose link or code brought this customer
+        await require('../services/partners').attachReferral(newUser, req.body.ref);
         signIn(res, newUser);
         await mergeAnon(req, res, newUser._id);
         return res.status(201).json({ message: 'User registered successfully!', user: { name: newUser.name, email: newUser.email } });

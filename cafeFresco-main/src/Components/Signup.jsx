@@ -4,6 +4,8 @@ import toast from 'react-hot-toast';
 import productContext from '../Context/ProductContext';
 import { safeNext } from '../utils/safeNext';
 import AuthLayout, { AuthField, PasswordRules } from './auth/AuthLayout';
+import { savedReferral } from '../hooks/useReferralCapture';
+import { apiFetch } from '../api';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ORDER = ['name', 'email', 'password', 'confirm'];
@@ -26,7 +28,19 @@ const SignUp = () => {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const next = safeNext(searchParams.get('next'));
-    const [formData, setFormData] = useState({ name: '', email: '', password: '', confirm: '' });
+    const [formData, setFormData] = useState({ name: '', email: '', password: '', confirm: '', ref: savedReferral() });
+    const [refState, setRefState] = useState(''); // '' | 'valid' | 'invalid'
+
+    // partner program: a code saved from a partner's link counts only within the program's window
+    useEffect(() => {
+        apiFetch('/partners/program').then(({ ok, data }) => ok && setFormData((f) => (f.ref && !savedReferral(data.cookieDays) ? { ...f, ref: '' } : f)));
+    }, []);
+    useEffect(() => {
+        const code = formData.ref.trim();
+        if (!code) return setRefState('');
+        const t = setTimeout(() => apiFetch(`/partners/check/${encodeURIComponent(code)}`).then(({ ok, data }) => setRefState(ok && data.valid ? 'valid' : 'invalid')), 400);
+        return () => clearTimeout(t);
+    }, [formData.ref]);
     const [errors, setErrors] = useState({});
     const [formError, setFormError] = useState('');
     const [submitting, setSubmitting] = useState(false);
@@ -56,7 +70,7 @@ const SignUp = () => {
             const res = await fetch(`${BASE_URL}/user/register`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: formData.name.trim(), email: formData.email.trim(), password: formData.password }),
+                body: JSON.stringify({ name: formData.name.trim(), email: formData.email.trim(), password: formData.password, ref: formData.ref.trim() || undefined }),
                 credentials: 'include'
             });
             const data = await res.json().catch(() => ({}));
@@ -114,6 +128,16 @@ const SignUp = () => {
                     onChange={setField('confirm')}
                     error={errors.confirm}
                     hint={formData.confirm && formData.confirm === formData.password ? '✓ Passwords match' : undefined}
+                />
+                <AuthField
+                    id="signup-ref"
+                    label="Referral code (optional)"
+                    icon="bi-megaphone"
+                    autoComplete="off"
+                    placeholder="e.g. AYESHA27"
+                    value={formData.ref}
+                    onChange={setField('ref')}
+                    hint={refState === 'valid' ? '✓ Code applied' : refState === 'invalid' ? "We don't recognise this code. You can still sign up." : undefined}
                 />
                 {formError && <div className="fa-error" role="alert"><i className="bi bi-exclamation-circle" /> {formError}</div>}
                 <button type="submit" className="fh-btn fh-btn-red fa-submit" disabled={submitting}>

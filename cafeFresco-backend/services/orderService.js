@@ -151,6 +151,7 @@ async function cancelOrder(orderId, actor) {
 
     const who = actor.byType === 'system' ? 'System' : actor.name || actor.byType;
     notifyAdmins(who, `${who} cancelled order #${String(orderId).slice(-6).toUpperCase()}`, orderId);
+    await require('./partners').syncOrder(order); // voids a partner commission
     return order;
 }
 
@@ -186,6 +187,7 @@ async function markOrderPaid(orderId, intent) {
         { new: true }
     );
     if (updated) {
+        await require('./partners').syncOrder(updated); // partner commission for a referred customer
         if (updated.orderStatus === 'cancelled') {
             // the card was charged after the order was cancelled (stock already went back): a person must refund it
             require('./alerts').alert({ type: 'payment_issue', message: `Order #${String(updated._id).slice(-6).toUpperCase()} was paid after it was cancelled — refund it in Stripe`, orderId: updated._id, key: `paid-after-cancel:${updated._id}`, windowMs: 365 * 24 * 60 * 60 * 1000 });

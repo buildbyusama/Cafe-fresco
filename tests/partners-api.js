@@ -23,7 +23,7 @@ const em = (n) => `pt-${n}-${T}@example.com`;
     const reg = async (n, ref) => { const x = await req('POST', '/user/register', { name: 'Test ' + n, email: em(n), password: 'Test@12345', ref }); return { ...x, c: ck(x.r) }; };
     const u = async (n) => db.collection('users').findOne({ email: em(n) });
     const admin = ck((await req('POST', '/admin/login', { email: process.env.ADMIN_SEED_EMAIL, password: process.env.ADMIN_SEED_PASSWORD })).r);
-    await req('PUT', '/partners/admin/program', { commissionRate: 10, cookieDays: 30, windowDays: 60, minPayout: 10, enabled: true }, admin);
+    await req('PUT', '/partners/admin/program', { commissionRate: 10, cookieDays: 30, windowDays: 60, minPayout: 10, holdDays: 0, enabled: true }, admin);
 
     // 1. apply
     const A = await reg('influencer');
@@ -187,6 +187,7 @@ const em = (n) => `pt-${n}-${T}@example.com`;
     await db.collection('notifications').deleteMany({ type: 'partner', name: { $in: ['Ayesha Khan', 'Rej Ect'] } });
     await db.collection('users').deleteMany({ _id: { $in: uids } });
     await db.collection('admins').deleteOne({ _id: mid });
+    await req('PUT', '/partners/admin/program', { holdDays: 14, customerDiscount: 10, customerDiscountScope: 'first', minPayout: 10, commissionRate: 10, enabled: true }, admin); // leave the program at its defaults
     console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
     await m.disconnect();
     process.exit(fails ? 1 : 0);

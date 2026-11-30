@@ -25,7 +25,7 @@ const publicPartner = (p) => ({ _id: p._id, name: p.name, email: p.email, social
 router.get('/program', async (req, res) => {
     try {
         const p = await svc.getProgram();
-        res.json({ enabled: p.enabled, commissionRate: p.commissionRate, cookieDays: p.cookieDays, windowDays: p.windowDays, minPayout: p.minPayout, customerDiscount: p.customerDiscount, customerDiscountScope: p.customerDiscountScope });
+        res.json({ enabled: p.enabled, commissionRate: p.commissionRate, cookieDays: p.cookieDays, windowDays: p.windowDays, minPayout: p.minPayout, holdDays: p.holdDays, customerDiscount: p.customerDiscount, customerDiscountScope: p.customerDiscountScope });
     } catch (err) {
         fail(res, err, 'load the program');
     }
@@ -78,16 +78,25 @@ router.get('/me', isLogged, async (req, res) => {
             const [stats, commissions, payouts] = await Promise.all([
                 svc.partnerStats(p._id),
                 Commission.find({ partner: p._id }).sort({ createdAt: -1 }).limit(50).populate('order', 'orderStatus createdAt').lean(),
-                Payout.find({ partner: p._id }).sort({ paidAt: -1 }).limit(50).lean(),
+                Payout.find({ partner: p._id, status: { $ne: 'cancelled' } }).sort({ createdAt: -1 }).limit(50).lean(),
             ]);
+            const now = Date.now();
+            const holdMs = (program.holdDays ?? 14) * 864e5;
             Object.assign(out, {
                 link: `${svc.shopUrl()}/?ref=${p.code}`,
                 rate: p.commissionRate ?? program.commissionRate,
-                program: { cookieDays: program.cookieDays, windowDays: program.windowDays, minPayout: program.minPayout, customerDiscount: program.customerDiscount, customerDiscountScope: program.customerDiscountScope },
+                program: { cookieDays: program.cookieDays, windowDays: program.windowDays, minPayout: program.minPayout, holdDays: program.holdDays, customerDiscount: program.customerDiscount, customerDiscountScope: program.customerDiscountScope },
+                payoutDetails: p.payoutDetails?.method ? p.payoutDetails : null,
+                openRequest: payouts.find((x) => x.status === 'requested') ? publicPayout(payouts.find((x) => x.status === 'requested')) : null,
                 stats,
                 // no customer names or emails: order reference, amounts and status only
-                commissions: commissions.map((c) => ({ _id: c._id, order: `#${String(c.order?._id || c.order).slice(-6).toUpperCase()}`, orderStatus: c.order?.orderStatus || null, orderTotal: c.orderTotal, rate: c.rate, amount: c.amount, status: c.status, voidReason: c.voidReason, createdAt: c.createdAt })),
-                payouts: payouts.map((x) => ({ _id: x._id, amount: x.amount, method: x.method, reference: x.reference, note: x.note, count: x.commissions.length, paidAt: x.paidAt })),
+                commissions: commissions.map((c) => {
+                    const availableAt = c.availableAt || (c.approvedAt ? new Date(new Date(c.approvedAt).getTime() + holdMs) : null);
+                    // what the partner sees: pending → on hold (until date) → available → requested → paid / void
+                    const stage = c.status !== 'approved' ? c.status : c.payout ? 'requested' : availableAt && availableAt.getTime() > now ? 'hold' : 'available';
+                    return { _id: c._id, order: `#${String(c.order?._id || c.order).slice(-6).toUpperCase()}`, orderStatus: c.order?.orderStatus || null, orderTotal: c.orderTotal, rate: c.rate, amount: c.amount, status: c.status, stage, availableAt, voidReason: c.voidReason, createdAt: c.createdAt };
+                }),
+                payouts: payouts.map(publicPayout),
             });
         }
         res.json(out);
@@ -96,14 +105,80 @@ router.get('/me', isLogged, async (req, res) => {
     }
 });
 
+const publicPayout = (x) => ({ _id: x._id, status: x.status || 'paid', amount: x.amount, method: x.method, details: x.details, reference: x.reference, note: x.note, rejectReason: x.rejectReason, count: x.commissions.length, requestedAt: x.requestedAt, paidAt: x.paidAt, createdAt: x.createdAt });
+
+// Save where to be paid, without requesting yet
+router.put('/me/payout-details', isLogged, async (req, res) => {
+    try {
+        const details = svc.validatePayoutDetails(req.body);
+        const p = await Partner.findOneAndUpdate({ user: req.user.userId, status: { $in: ['approved', 'suspended'] } }, { $set: { payoutDetails: details } }, { new: true });
+        if (!p) return res.status(403).json({ message: 'Only partners can save payout details' });
+        res.json({ message: 'Payout details saved', payoutDetails: p.payoutDetails });
+    } catch (err) {
+        fail(res, err, 'save your payout details');
+    }
+});
+
+// Ask to be paid the available balance
+router.post('/me/payouts', isLogged, limit(20), async (req, res) => {
+    try {
+        const r = await svc.requestPayout(req.user.userId, req.body || {});
+        res.status(201).json({ message: "Payout requested. We'll send it and email you the reference.", request: publicPayout(r) });
+    } catch (err) {
+        fail(res, err, 'request the payout');
+    }
+});
+
+router.post('/me/payouts/:id/cancel', isLogged, async (req, res) => {
+    try {
+        if (!isObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid id' });
+        await svc.cancelRequest(req.user.userId, req.params.id);
+        res.json({ message: 'Request cancelled. Your balance is available again.' });
+    } catch (err) {
+        fail(res, err, 'cancel the request');
+    }
+});
+
 // ---------- admin ----------
+// Payout requests with the partner's payment details (default: waiting to be paid)
+router.get('/admin/payout-requests', ...admins, async (req, res) => {
+    try {
+        const status = ['requested', 'paid', 'rejected', 'cancelled'].includes(req.query.status) ? req.query.status : 'requested';
+        const rows = await Payout.find({ status, requestedAt: { $ne: null } }).sort({ requestedAt: status === 'requested' ? 1 : -1 }).limit(200).populate('partner', 'name email code').lean();
+        res.json(rows.map((x) => ({ ...publicPayout(x), partner: x.partner })));
+    } catch (err) {
+        fail(res, err, 'load payout requests');
+    }
+});
+
+router.post('/admin/payout-requests/:id/pay', ...admins, async (req, res) => {
+    try {
+        if (!isObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid id' });
+        const r = await svc.payRequest(req.params.id, req.admin.userId, req.body || {});
+        res.json({ message: 'Marked as paid. The partner has been told.', request: publicPayout(r) });
+    } catch (err) {
+        fail(res, err, 'mark the request paid');
+    }
+});
+
+router.post('/admin/payout-requests/:id/reject', ...admins, async (req, res) => {
+    try {
+        if (!isObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid id' });
+        const r = await svc.rejectRequest(req.params.id, req.admin.userId, req.body?.reason);
+        res.json({ message: 'Request rejected. The balance is available to the partner again.', request: publicPayout(r) });
+    } catch (err) {
+        fail(res, err, 'reject the request');
+    }
+});
+
 router.get('/admin/overview', ...admins, async (req, res) => {
     try {
-        const [counts, program, totals, due] = await Promise.all([
+        const [counts, program, totals, due, waiting] = await Promise.all([
             Partner.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
             svc.getProgram(),
             Commission.aggregate([{ $match: { status: { $ne: 'void' } } }, { $group: { _id: '$status', sales: { $sum: '$orderTotal' }, amount: { $sum: '$amount' }, n: { $sum: 1 } } }]),
             Commission.aggregate([{ $match: { status: 'approved' } }, { $group: { _id: '$partner', amount: { $sum: '$amount' }, n: { $sum: 1 } } }]),
+            Payout.aggregate([{ $match: { status: 'requested' } }, { $group: { _id: null, n: { $sum: 1 }, amount: { $sum: '$amount' } } }]),
         ]);
         const t = Object.fromEntries(totals.map((x) => [x._id, x]));
         res.json({
@@ -113,6 +188,7 @@ router.get('/admin/overview', ...admins, async (req, res) => {
             orders: totals.reduce((s, x) => s + x.n, 0),
             commission: { pending: t.pending?.amount || 0, approved: t.approved?.amount || 0, paid: t.paid?.amount || 0 },
             readyToPay: due.filter((d) => d.amount >= program.minPayout).length,
+            requests: { count: waiting[0]?.n || 0, amount: Math.round((waiting[0]?.amount || 0) * 100) / 100 },
         });
     } catch (err) {
         fail(res, err, 'load the overview');
@@ -156,8 +232,8 @@ router.get('/admin/partners/:id', ...admins, async (req, res) => {
         const p = await Partner.findById(req.params.id).lean();
         if (!p) return res.status(404).json({ message: 'Partner not found' });
         const program = await svc.getProgram();
-        const [stats, payouts] = await Promise.all([svc.partnerStats(p._id), Payout.find({ partner: p._id }).sort({ paidAt: -1 }).limit(50).lean()]);
-        res.json({ partner: { ...publicPartner(p), rejectionReason: p.rejectionReason, commissionRate: p.commissionRate }, link: p.code ? `${svc.shopUrl()}/?ref=${p.code}` : null, rate: p.commissionRate ?? program.commissionRate, stats, payouts });
+        const [stats, payouts] = await Promise.all([svc.partnerStats(p._id), Payout.find({ partner: p._id, status: { $in: ['paid', 'requested', null] } }).sort({ createdAt: -1 }).limit(50).lean()]);
+        res.json({ partner: { ...publicPartner(p), rejectionReason: p.rejectionReason, commissionRate: p.commissionRate, payoutDetails: p.payoutDetails?.method ? p.payoutDetails : null }, link: p.code ? `${svc.shopUrl()}/?ref=${p.code}` : null, rate: p.commissionRate ?? program.commissionRate, stats, payouts });
     } catch (err) {
         fail(res, err, 'load the partner');
     }
@@ -217,7 +293,7 @@ router.post('/admin/commissions/:id/void', ...admins, async (req, res) => {
 
 router.get('/admin/payouts', ...admins, async (req, res) => {
     try {
-        res.json(await Payout.find(req.query.partner && isObjectId(req.query.partner) ? { partner: req.query.partner } : {}).sort({ paidAt: -1 }).limit(100).populate('partner', 'name code').lean());
+        res.json(await Payout.find({ status: { $in: ['paid', null] }, ...(req.query.partner && isObjectId(req.query.partner) ? { partner: req.query.partner } : {}) }).sort({ paidAt: -1 }).limit(100).populate('partner', 'name code').lean());
     } catch (err) {
         fail(res, err, 'load payouts');
     }

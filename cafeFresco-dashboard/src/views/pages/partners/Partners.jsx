@@ -40,7 +40,7 @@ export default function Partners() {
     const { adminRole } = useContext(MainContext);
     const navigate = useNavigate();
     const [params, setParams] = useSearchParams();
-    const [tab, setTab] = useState('partners');
+    const [tab, setTab] = useState(params.get('tab') === 'requests' ? 'requests' : 'partners');
     const [overview, setOverview] = useState(null);
     const [status, setStatus] = useState('pending');
     const [q, setQ] = useState('');
@@ -70,6 +70,11 @@ export default function Partners() {
     useEffect(() => {
         if (urlId) setOpenId(urlId);
     }, [urlId]);
+    // a "payout requested" notification links here with ?tab=requests
+    const urlTab = params.get('tab');
+    useEffect(() => {
+        if (urlTab === 'requests') setTab('requests');
+    }, [urlTab]);
     const closeDrawer = () => {
         setOpenId(null);
         if (params.get('id')) {
@@ -92,8 +97,8 @@ export default function Partners() {
                     <>
                         <Kpi icon={IconUsers} label="Applications to review" value={counts.pending} hint={`${counts.approved} approved · ${counts.suspended} suspended`} bg="#FFF4D6" color="#8A5A00" />
                         <Kpi icon={IconUserCheck} label="Referred sales" value={formatMoney(overview.sales)} hint={`${overview.orders} paid order${overview.orders === 1 ? '' : 's'}`} bg="#E7F0FD" color="#1E5BB8" />
-                        <Kpi icon={IconCash} label="Commission owed" value={formatMoney(overview.commission.approved)} hint={`${formatMoney(overview.commission.pending)} pending delivery`} bg="#E8F6EE" color="#1E7A45" />
-                        <Kpi icon={IconWallet} label="Paid to partners" value={formatMoney(overview.commission.paid)} hint={overview.readyToPay ? `${overview.readyToPay} partner${overview.readyToPay === 1 ? '' : 's'} ready for payout` : 'Nobody waiting for payout'} bg="#F3EEFF" color="#6B3FD4" />
+                        <Kpi icon={IconCash} label="Payout requests" value={overview.requests.count} hint={overview.requests.count ? `${formatMoney(overview.requests.amount)} to send` : 'Nothing to send'} bg="#E8F6EE" color="#1E7A45" />
+                        <Kpi icon={IconWallet} label="Paid to partners" value={formatMoney(overview.commission.paid)} hint={`${formatMoney(overview.commission.approved)} earned, not paid yet`} bg="#F3EEFF" color="#6B3FD4" />
                     </>
                 )}
             </Box>
@@ -101,6 +106,7 @@ export default function Partners() {
             <Paper variant="outlined" sx={{ borderRadius: '14px' }}>
                 <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" sx={{ px: 1, borderBottom: '1px solid #F0EFEB' }}>
                     <Tab value="partners" label="Partners" />
+                    <Tab value="requests" label={overview?.requests.count ? `Payout requests (${overview.requests.count})` : 'Payout requests'} />
                     <Tab value="commissions" label="Commissions" />
                     <Tab value="payouts" label="Payouts" />
                     <Tab value="settings" label="Settings & rules" />
@@ -159,6 +165,7 @@ export default function Partners() {
                             )}
                         </>
                     )}
+                    {tab === 'requests' && <PayoutRequests onChange={refresh} reload={reload} />}
                     {tab === 'commissions' && <Commissions onChange={refresh} />}
                     {tab === 'payouts' && <Payouts reload={reload} />}
                     {tab === 'settings' && overview && <ProgramSettings program={overview.program} onSaved={refresh} />}
@@ -201,7 +208,7 @@ function PartnerDrawer({ id, onClose, onChange, minPayout }) {
     };
 
     const p = d?.partner;
-    const due = d?.stats?.commission.approved || 0;
+    const due = d?.stats?.commission.available || 0; // past the hold, not in a request
     return (
         <Drawer anchor="right" open={!!id} onClose={onClose} PaperProps={{ sx: { width: { xs: '100%', sm: 480 }, p: 2.5 } }}>
             <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
@@ -270,14 +277,21 @@ function PartnerDrawer({ id, onClose, onChange, minPayout }) {
                                 {p.status === 'approved' && <Button variant="outlined" color="error" disabled={busy} onClick={() => setAsk('suspend')}>Suspend</Button>}
                                 {p.status === 'suspended' && <Button variant="outlined" disabled={busy} onClick={() => act(`/partners/admin/partners/${id}/approve`, {}, 'Reactivated')}>Reactivate</Button>}
                             </Stack>
-                            {due > 0 && due < minPayout && <Typography sx={{ fontSize: '0.75rem', color: '#8A877F' }}>Owed balance is below the minimum payout ({formatMoney(minPayout)}).</Typography>}
+                            <Typography sx={{ fontSize: '0.75rem', color: '#8A877F' }}>{formatMoney(d.stats.commission.available)} available · {formatMoney(d.stats.commission.onHold)} on hold · {formatMoney(d.stats.commission.requested)} requested{due > 0 && due < minPayout ? ` · below the minimum payout (${formatMoney(minPayout)})` : ''}</Typography>
+                            {p.payoutDetails && (
+                                <Box sx={{ p: 1.25, bgcolor: '#FAF9F6', borderRadius: '10px' }}>
+                                    <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', mb: 0.25 }}>Pay to</Typography>
+                                    <AccountDetails method={METHOD_LABEL[p.payoutDetails.method]} details={p.payoutDetails} />
+                                </Box>
+                            )}
+                            {d.payouts.some((x) => x.status === 'requested') && <Alert severity="info" sx={{ py: 0 }}>A payout request is waiting. Pay it from the Payout requests tab.</Alert>}
                             {d.payouts.length > 0 && (
                                 <Box>
                                     <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', mb: 0.5 }}>Payout history</Typography>
                                     {d.payouts.map((x) => (
                                         <Stack key={x._id} direction="row" justifyContent="space-between" sx={{ py: 0.5, borderBottom: '1px solid #F0EFEB', fontSize: '0.82rem' }}>
-                                            <span><b>{formatMoney(x.amount)}</b> · {x.commissions.length} order{x.commissions.length === 1 ? '' : 's'}{x.method ? ` · ${x.method}` : ''}{x.reference ? ` · ${x.reference}` : ''}</span>
-                                            <span style={{ color: '#6B6B6B' }}>{day(x.paidAt)}</span>
+                                            <span><b>{formatMoney(x.amount)}</b> · {x.commissions.length} order{x.commissions.length === 1 ? '' : 's'}{x.method ? ` · ${x.method}` : ''}{x.reference ? ` · ${x.reference}` : ''}{x.status === 'requested' ? ' · requested' : ''}</span>
+                                            <span style={{ color: '#6B6B6B' }}>{day(x.paidAt || x.requestedAt)}</span>
                                         </Stack>
                                     ))}
                                 </Box>
@@ -305,7 +319,8 @@ function PartnerDrawer({ id, onClose, onChange, minPayout }) {
             <Dialog open={ask === 'payout'} onClose={() => setAsk(null)} fullWidth maxWidth="xs">
                 <DialogTitle>Record payout of {formatMoney(due)}</DialogTitle>
                 <DialogContent>
-                    <Typography sx={{ fontSize: '0.85rem', color: '#6B6B6B', mb: 1.5 }}>Send the money first (bank, JazzCash, EasyPaisa…), then record it here. All approved commissions of this partner are marked paid.</Typography>
+                    <Typography sx={{ fontSize: '0.85rem', color: '#6B6B6B', mb: 1.5 }}>Usually partners request payouts themselves. Use this to pay their available balance directly: send the money first, then record it here.</Typography>
+                    {p?.payoutDetails && <Box sx={{ mb: 1.5 }}><AccountDetails method={METHOD_LABEL[p.payoutDetails.method]} details={p.payoutDetails} /></Box>}
                     <Stack spacing={1.5}>
                         <TextField select label="Method" value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value })}>
                             {['Bank transfer', 'JazzCash', 'EasyPaisa', 'Cash', 'Other'].map((m) => <MenuItem key={m} value={m}>{m}</MenuItem>)}
@@ -466,7 +481,7 @@ function ProgramSettings({ program, onSaved }) {
         setSaving(true);
         setErrors({});
         try {
-            const r = await apiFetch('/partners/admin/program', { method: 'PUT', body: { enabled: f.enabled, commissionRate: Number(f.commissionRate), cookieDays: Number(f.cookieDays), windowDays: Number(f.windowDays), minPayout: Number(f.minPayout), customerDiscount: Number(f.customerDiscount), customerDiscountScope: f.customerDiscountScope } });
+            const r = await apiFetch('/partners/admin/program', { method: 'PUT', body: { enabled: f.enabled, commissionRate: Number(f.commissionRate), cookieDays: Number(f.cookieDays), windowDays: Number(f.windowDays), minPayout: Number(f.minPayout), holdDays: Number(f.holdDays), customerDiscount: Number(f.customerDiscount), customerDiscountScope: f.customerDiscountScope } });
             notify.success(r.message);
             onSaved();
         } catch (e) {
@@ -485,7 +500,8 @@ function ProgramSettings({ program, onSaved }) {
                 {num('commissionRate', 'Default commission', '%', 'Partners earn this share of what referred customers pay. A partner can have their own rate.')}
                 {num('cookieDays', 'Link attribution window', 'days', 'A signup counts for a partner if it comes this many days after clicking their link.')}
                 {num('windowDays', 'Commission window', 'days', 'Orders placed this many days after signup earn commission.')}
-                {num('minPayout', 'Minimum payout', '', 'Approved balance needed before you can pay a partner.')}
+                {num('minPayout', 'Minimum payout', '', 'Available balance a partner needs before they can request a payout.')}
+                {num('holdDays', 'Hold before payout', 'days', 'Commission becomes available this many days after the order is delivered (refund window).')}
                 {num('customerDiscount', 'Discount for referred customers', '%', 'Applied automatically at checkout to customers who signed up with a partner. 0 turns it off.')}
                 <TextField select label="Customer discount applies to" value={f.customerDiscountScope || 'first'} onChange={set('customerDiscountScope')} helperText="Every order within the commission window costs more; first order is the usual choice.">
                     <MenuItem value="first">Their first order only</MenuItem>
@@ -499,7 +515,8 @@ function ProgramSettings({ program, onSaved }) {
                     <li><b>Who counts:</b> new customers who sign up with the partner&apos;s code, or within {f.cookieDays} days of clicking their link. Existing accounts never count. A partner can&apos;t refer their own account or email.</li>
                     <li><b>Which orders:</b> paid orders placed within {f.windowDays} days of the customer signing up. Commission = rate × what the customer paid after discounts. The rate is fixed when the order is paid.</li>
                     <li><b>Customer discount:</b> {Number(f.customerDiscount) > 0 ? <>referred customers get {f.customerDiscount}% off {f.customerDiscountScope === 'window' ? `every order for ${f.windowDays} days` : 'their first order'}, automatically. It doesn&apos;t stack with discount codes: the bigger one applies, and a code that isn&apos;t used stays available. A cancelled first order gives the discount back. Commission is on the price after the discount.</> : 'off.'}</li>
-                    <li><b>Pending → approved:</b> pending once paid, approved when the order is delivered (Completed). Only approved commission can be paid out.</li>
+                    <li><b>Pending → approved → available:</b> pending once paid, approved when the order is delivered (Completed), and available to withdraw {f.holdDays} days later, so refunds can still be handled.</li>
+                    <li><b>Payout requests:</b> the partner requests their available balance (at least {formatMoney(Number(f.minPayout) || 0)}) and gives bank or JazzCash / EasyPaisa details. Send the money, then mark the request paid with the transfer reference, or reject it with a reason (the balance goes back to the partner). One open request per partner; they can cancel it.</li>
                     <li><b>Cancellations &amp; refunds:</b> a cancelled order voids its commission automatically, including orders cancelled after payment (refunded). For refunds made outside the system, void the commission by hand.</li>
                     <li><b>Paid is final:</b> once a commission is in a payout it can&apos;t be voided; settle any later refund with the partner directly.</li>
                     <li><b>Suspension:</b> a suspended partner&apos;s link and code stop counting and new orders earn nothing. Approved commission is still payable.</li>
@@ -509,3 +526,118 @@ function ProgramSettings({ program, onSaved }) {
     );
 }
 ProgramSettings.propTypes = { program: PropTypes.object, onSaved: PropTypes.func };
+
+const METHOD_LABEL = { bank: 'Bank transfer', jazzcash: 'JazzCash', easypaisa: 'EasyPaisa' };
+
+function AccountDetails({ method, details = {} }) {
+    const rows = [
+        ['Method', method],
+        ['Account holder', details.accountTitle],
+        ['Bank', details.bankName],
+        ['Account / IBAN', details.accountNumber],
+        ['Mobile account', details.mobile]
+    ].filter(([, v]) => v);
+    return (
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1.5, rowGap: 0.25, fontSize: '0.82rem' }}>
+            {rows.map(([k, v]) => (
+                <Box key={k} sx={{ display: 'contents' }}>
+                    <Box sx={{ color: '#6B6B6B' }}>{k}</Box>
+                    <Box sx={{ fontWeight: 600, wordBreak: 'break-all', fontFamily: /Account|Mobile/.test(k) ? 'monospace' : 'inherit' }}>{v}</Box>
+                </Box>
+            ))}
+        </Box>
+    );
+}
+AccountDetails.propTypes = { method: PropTypes.string, details: PropTypes.object };
+
+// Partners' payout requests with where to send the money; pay (with the transfer reference) or reject
+function PayoutRequests({ onChange, reload }) {
+    const notify = useNotify();
+    const [status, setStatus] = useState('requested');
+    const [rows, setRows] = useState(null);
+    const [act, setAct] = useState(null); // { kind: 'pay' | 'reject', row }
+    const [form, setForm] = useState({ reference: '', note: '', reason: '' });
+    const [busy, setBusy] = useState(false);
+    const [n, setN] = useState(0);
+
+    useEffect(() => {
+        setRows(null);
+        apiFetch(`/partners/admin/payout-requests?status=${status}`).then(setRows).catch((e) => notify.error(e.message));
+    }, [status, n, reload]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const submit = async () => {
+        setBusy(true);
+        try {
+            const r = await apiFetch(`/partners/admin/payout-requests/${act.row._id}/${act.kind}`, { method: 'POST', body: act.kind === 'pay' ? { reference: form.reference, note: form.note } : { reason: form.reason } });
+            notify.success(r.message);
+            setAct(null);
+            setForm({ reference: '', note: '', reason: '' });
+            setN((x) => x + 1);
+            onChange();
+        } catch (e) {
+            notify.error(e.message);
+        }
+        setBusy(false);
+    };
+
+    return (
+        <>
+            <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: 'wrap', rowGap: 1 }}>
+                {[['requested', 'Waiting'], ['paid', 'Paid'], ['rejected', 'Rejected']].map(([v, l]) => (
+                    <Chip key={v} label={l} onClick={() => setStatus(v)} color={status === v ? 'primary' : 'default'} variant={status === v ? 'filled' : 'outlined'} />
+                ))}
+            </Stack>
+            {!rows ? (
+                <Skeleton variant="rounded" height={160} />
+            ) : !rows.length ? (
+                <EmptyState title={status === 'requested' ? 'No payout requests waiting' : 'Nothing here'} hint={status === 'requested' ? 'When a partner asks to be paid, the request and their account details appear here.' : 'Try another filter.'} />
+            ) : (
+                <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' } }}>
+                    {rows.map((r) => (
+                        <Paper key={r._id} variant="outlined" sx={{ p: 2, borderRadius: '12px' }} data-testid="payout-request">
+                            <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 1, gap: 1 }}>
+                                <Box>
+                                    <Typography sx={{ fontWeight: 700 }}>{r.partner?.name} <Typography component="span" sx={{ fontSize: '0.75rem', color: '#6B6B6B' }}>{r.partner?.code}</Typography></Typography>
+                                    <Typography sx={{ fontSize: '0.75rem', color: '#6B6B6B' }}>{r.partner?.email} · requested {day(r.requestedAt)}</Typography>
+                                </Box>
+                                <Typography sx={{ fontWeight: 800, fontSize: '1.2rem' }}>{formatMoney(r.amount)}</Typography>
+                            </Stack>
+                            <AccountDetails method={r.method} details={r.details} />
+                            <Typography sx={{ fontSize: '0.75rem', color: '#8A877F', mt: 1 }}>{r.count} commission{r.count === 1 ? '' : 's'}{r.reference ? ` · paid ${day(r.paidAt)}, ref ${r.reference}` : ''}{r.rejectReason ? ` · ${r.rejectReason}` : ''}</Typography>
+                            {r.status === 'requested' && (
+                                <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
+                                    <Button variant="contained" color="success" onClick={() => setAct({ kind: 'pay', row: r })}>Mark as paid</Button>
+                                    <Button variant="outlined" color="error" onClick={() => setAct({ kind: 'reject', row: r })}>Reject</Button>
+                                    <IconButton size="small" aria-label="Copy account number" onClick={() => navigator.clipboard.writeText(r.details?.accountNumber || r.details?.mobile || '').then(() => notify.success('Account number copied'))}><IconCopy size={16} /></IconButton>
+                                </Stack>
+                            )}
+                        </Paper>
+                    ))}
+                </Box>
+            )}
+            <Dialog open={!!act} onClose={() => setAct(null)} fullWidth maxWidth="xs">
+                <DialogTitle>{act?.kind === 'pay' ? `Mark ${formatMoney(act?.row.amount)} as paid` : 'Reject payout request'}</DialogTitle>
+                <DialogContent>
+                    {act?.kind === 'pay' ? (
+                        <Stack spacing={1.5}>
+                            <Typography sx={{ fontSize: '0.85rem', color: '#6B6B6B' }}>Send {formatMoney(act?.row.amount)} to the account below first, then enter the transaction reference. The partner sees it on their dashboard and gets an email.</Typography>
+                            <AccountDetails method={act?.row.method} details={act?.row.details} />
+                            <TextField autoFocus label="Transfer reference / transaction ID" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} inputProps={{ maxLength: 120 }} />
+                            <TextField label="Note (optional)" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} inputProps={{ maxLength: 300 }} />
+                        </Stack>
+                    ) : (
+                        <Stack spacing={1.5}>
+                            <Typography sx={{ fontSize: '0.85rem', color: '#6B6B6B' }}>The amount goes back to the partner&apos;s available balance and they see your reason (e.g. the account name doesn&apos;t match).</Typography>
+                            <TextField autoFocus multiline minRows={2} label="Reason (shown to the partner)" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} inputProps={{ maxLength: 300 }} />
+                        </Stack>
+                    )}
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setAct(null)}>Cancel</Button>
+                    <Button variant="contained" color={act?.kind === 'pay' ? 'success' : 'error'} disabled={busy || (act?.kind === 'pay' && form.reference.trim().length < 3)} onClick={submit}>{act?.kind === 'pay' ? 'Mark as paid' : 'Reject'}</Button>
+                </DialogActions>
+            </Dialog>
+        </>
+    );
+}
+PayoutRequests.propTypes = { onChange: PropTypes.func, reload: PropTypes.number };

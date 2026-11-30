@@ -15,6 +15,14 @@ const partnerSchema = new mongoose.Schema({
     code: { type: String, unique: true, sparse: true, uppercase: true }, // set on approval
     commissionRate: { type: Number, min: 0, max: 50, default: null }, // % override; null = program default
     rejectionReason: { type: String, maxlength: 300, default: '' },
+    // where the partner wants to be paid (saved from their last payout request)
+    payoutDetails: {
+        method: { type: String, enum: ['bank', 'jazzcash', 'easypaisa'] },
+        accountTitle: { type: String, maxlength: 60 },
+        bankName: { type: String, maxlength: 60 },
+        accountNumber: { type: String, maxlength: 34 }, // account number or IBAN
+        mobile: { type: String, maxlength: 15 }, // JazzCash / EasyPaisa number
+    },
     reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'admin' },
     reviewedAt: { type: Date },
     approvedAt: { type: Date },

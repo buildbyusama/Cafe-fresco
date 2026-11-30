@@ -28,6 +28,12 @@ async function signup(page, name, email, next = '/') {
     const errs = [];
     const watch = (p, who) => p.on('pageerror', (e) => errs.push(`${who}: ${e.message}`));
 
+    // known program settings for this walk-through (14-day hold, 10% / 10%)
+    {
+        const lr = await fetch(API + '/admin/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: process.env.ADMIN_SEED_EMAIL, password: process.env.ADMIN_SEED_PASSWORD }) });
+        await fetch(API + '/partners/admin/program', { method: 'PUT', headers: { 'content-type': 'application/json', cookie: lr.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ') }, body: JSON.stringify({ holdDays: 14, commissionRate: 10, customerDiscount: 10, customerDiscountScope: 'first', minPayout: 10, enabled: true }) });
+    }
+
     // ---- influencer applies on the shop
     const inf = await b.newPage({ viewport: { width: 1366, height: 900 } });
     watch(inf, 'influencer');
@@ -123,32 +129,54 @@ async function signup(page, name, email, next = '/') {
     const val = (label) => stats.find((s) => s.includes(label))?.split('\n').find((l) => /\d/.test(l) && !/%|per|pending|ready|minimum|waiting/i.test(l)) || '';
     ok(/\b1\b/.test(val('Link clicks')) && /\b1\b/.test(val('Signups')) && /\b1\b/.test(val('Orders')), 'dashboard: 1 click, 1 signup, 1 order');
     ok(stats.some((s) => s.includes('Sales generated') && s.includes('120')) && stats.some((s) => s.includes('Earned') && s.includes('12')), 'dashboard: $120 sales, $12 earned');
-    ok((await inf.locator('.pp-table tbody tr').count()) === 1 && /Approved/.test(await inf.locator('.pp-table').innerText()), 'referred order listed as Approved');
+    ok((await inf.locator('.pp-table tbody tr').count()) === 1 && /On hold until/.test(await inf.locator('.pp-table').innerText()), 'referred order shows "On hold until …" (14-day hold)');
+    ok((await inf.locator('.pp-req-btn').isDisabled()) && /On hold/.test(await inf.getByTestId('payout-panel').innerText()), 'Request payout disabled while on hold');
 
-    // ---- admin records the payout
-    await adm.goto(`${DASH}/admin/partners`);
-    await wait(adm, 3000);
-    await adm.getByRole('button', { name: /^Approved/ }).click().catch(() => adm.getByText(/^Approved \(/).click());
-    await wait(adm, 2500);
-    await adm.getByTestId('partner-row').filter({ hasText: 'Ayesha Khan' }).click();
-    await wait(adm, 2500);
-    await adm.getByRole('button', { name: /Record payout/ }).click();
+    // ---- 14 days later: the partner requests a payout to their bank
+    await db.collection('commissions').updateOne({ order: orderId }, { $set: { availableAt: new Date(Date.now() - 1000) } });
+    await inf.reload();
+    await wait(inf, 3000);
+    ok(/\$12\.00/.test(await inf.getByTestId('bal-available').innerText()) && /Available/.test(await inf.locator('.pp-table').innerText()), 'after the hold: $12 available');
+    await inf.locator('.pp-req-btn').click();
+    await wait(inf, 800);
+    const form = inf.getByTestId('payout-form');
+    await form.locator('select').selectOption('jazzcash');
+    ok((await form.getByText('JazzCash mobile number').count()) === 1, 'dropdown switches the form to a wallet number');
+    await form.locator('select').selectOption('bank');
+    await form.getByLabel('Account holder name').fill('Ayesha Khan');
+    await form.getByLabel('Bank name').fill('Meezan Bank');
+    await form.getByLabel('Account number or IBAN').fill('12');
+    await form.locator('button[type=submit]').click();
+    await wait(inf, 1500);
+    ok(/account number or IBAN/i.test(await form.innerText()), 'bad account number shows an error');
+    await form.getByLabel('Account number or IBAN').fill('PK36 MEZN 0001 2345 6789 0123');
+    await inf.screenshot({ path: `${SHOT}/pp-payout-form.png`, fullPage: true });
+    await form.locator('button[type=submit]').click();
+    await wait(inf, 3000);
+    ok(/Payout of \$12\.00 requested/.test(await inf.getByTestId('open-request').innerText()), 'request sent: "Payout of $12.00 requested"');
+
+    // ---- admin sees the request with the bank details and pays it
+    await adm.goto(`${DASH}/admin/partners?tab=requests`);
+    await wait(adm, 4000);
+    const card = adm.getByTestId('payout-request').filter({ hasText: 'Ayesha Khan' });
+    const cardText = await card.innerText();
+    ok(/Meezan Bank/.test(cardText) && /PK36MEZN0001234567890123/.test(cardText) && /\$12\.00/.test(cardText), 'admin sees request: $12, Meezan Bank, IBAN');
+    await adm.screenshot({ path: `${SHOT}/pp-admin-requests.png`, fullPage: true });
+    await card.getByRole('button', { name: 'Mark as paid' }).click();
     await wait(adm, 1000);
-    await adm.getByLabel('Transaction reference').fill('IBFT-7781');
-    await adm.screenshot({ path: `${SHOT}/pp-admin-payout.png` });
-    await adm.getByRole('button', { name: 'Mark as paid' }).click();
+    await adm.getByLabel('Transfer reference / transaction ID').fill('IBFT-7781');
+    await adm.getByRole('dialog').getByRole('button', { name: 'Mark as paid' }).click();
     await wait(adm, 3000);
-    ok((await db.collection('commissions').findOne({ order: orderId })).status === 'paid', 'payout recorded: commission paid');
-    await adm.screenshot({ path: `${SHOT}/pp-admin-drawer.png` });
-    await adm.keyboard.press('Escape');
+    ok((await db.collection('commissions').findOne({ order: orderId })).status === 'paid', 'request paid: commission paid');
     await adm.getByRole('tab', { name: 'Settings & rules' }).click();
     await wait(adm, 1500);
-    ok(/Cancellations &? ?refunds/i.test(await adm.innerText('body')), 'settings tab shows the rules');
+    ok(/Payout requests:/.test(await adm.innerText('body')) && /Hold before payout/.test(await adm.innerText('body')), 'settings tab shows the hold and payout rules');
     await adm.screenshot({ path: `${SHOT}/pp-admin-settings.png`, fullPage: true });
 
     await inf.reload();
     await wait(inf, 3000);
-    ok(/IBFT-7781/.test(await inf.locator('.pp-payouts').innerText()), 'partner sees the payment with reference');
+    const hist = await inf.getByTestId('payout-history').innerText();
+    ok(/IBFT-7781/.test(hist) && /Paid/.test(hist) && /•••• 0123/.test(hist), 'partner sees it paid, with reference and masked account');
     await inf.screenshot({ path: `${SHOT}/pp-dashboard.png`, fullPage: true });
 
     // ---- phone width

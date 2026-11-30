@@ -5,13 +5,18 @@ import { Link, Navigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { apiFetch } from '../../api';
 import { formatMoney } from '../../utils/price';
+import PayoutPanel, { mask } from './PayoutPanel';
 
-const STATUS = {
+// what a commission row shows: pending → on hold (until date) → available → requested → paid, or void
+const STAGE = {
     pending: ['Pending', 'Paid, waiting for delivery'],
-    approved: ['Approved', 'Delivered, waiting for payout'],
+    hold: ['On hold', 'Delivered; becomes available after the hold'],
+    available: ['Available', 'You can request this now'],
+    requested: ['Requested', 'In your payout request'],
     paid: ['Paid', 'Included in a payout'],
     void: ['Void', 'Cancelled or refunded']
 };
+const PAYOUT_STATUS = { requested: 'Requested', paid: 'Paid', rejected: 'Not paid' };
 const day = (d) => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 async function copy(text, what) {
@@ -28,15 +33,16 @@ export default function PartnerDashboard() {
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
 
+    const load = () => apiFetch('/partners/me').then(({ ok, data: d }) => (ok ? setData(d) : setError(d.message || 'Could not load your dashboard')));
     useEffect(() => {
-        apiFetch('/partners/me').then(({ ok, data: d }) => (ok ? setData(d) : setError(d.message || 'Could not load your dashboard')));
+        load();
     }, []);
 
     if (error) return <main className="fh"><section className="fh-wrap pp-dash"><div className="pp-note">{error}</div></section></main>;
     if (!data) return <main className="fh"><section className="fh-wrap pp-dash"><div className="pp-status"><span className="spinner-border spinner-border-sm" /> Loading your dashboard…</div></section></main>;
     if (!data.partner || !['approved', 'suspended'].includes(data.partner.status)) return <Navigate to="/partners" replace />;
 
-    const { partner, link, rate, stats, commissions, payouts, program } = data;
+    const { partner, link, rate, stats, commissions, payouts, program, payoutDetails, openRequest } = data;
     const text = encodeURIComponent(`I love the food at Cafe Fresco! Sign up with my link or code ${partner.code}${program.customerDiscount > 0 ? ` and get ${program.customerDiscount}% off ${program.customerDiscountScope === 'window' ? 'your orders' : 'your first order'}` : ''}:`);
     const url = encodeURIComponent(link);
     const share = [
@@ -45,7 +51,6 @@ export default function PartnerDashboard() {
         ['X', 'bi-twitter', `https://twitter.com/intent/tweet?text=${text}&url=${url}`],
         ['Telegram', 'bi-telegram', `https://t.me/share/url?url=${url}&text=${text}`]
     ];
-    const toPay = Math.max(0, program.minPayout - stats.commission.approved);
 
     return (
         <main className="fh">
@@ -97,7 +102,7 @@ export default function PartnerDashboard() {
                         ['bi-bag-check', 'Orders', stats.orders, 'Paid orders from your customers'],
                         ['bi-graph-up-arrow', 'Sales generated', formatMoney(stats.sales), 'What your customers paid'],
                         ['bi-cash-coin', 'Earned', formatMoney(stats.commission.earned), `${formatMoney(stats.commission.pending)} pending delivery`],
-                        ['bi-wallet2', 'Paid to you', formatMoney(stats.commission.paid), stats.commission.approved ? `${formatMoney(stats.commission.approved)} ready${toPay > 0 ? `, ${formatMoney(toPay)} to minimum` : ''}` : 'No balance waiting']
+                        ['bi-wallet2', 'Paid to you', formatMoney(stats.commission.paid), stats.commission.available ? `${formatMoney(stats.commission.available)} ready to withdraw` : stats.commission.onHold ? `${formatMoney(stats.commission.onHold)} on hold` : 'No balance waiting']
                     ].map(([icon, label, value, hint]) => (
                         <div className="pp-stat" key={label}>
                             <i className={`bi ${icon}`} />
@@ -124,7 +129,7 @@ export default function PartnerDashboard() {
                                                 <td>{day(c.createdAt)}</td>
                                                 <td>{formatMoney(c.orderTotal)}</td>
                                                 <td><b>{formatMoney(c.amount)}</b> <small>({c.rate}%)</small></td>
-                                                <td><span className={`pp-pill st-${c.status}`} title={c.voidReason || STATUS[c.status][1]}>{STATUS[c.status][0]}</span></td>
+                                                <td><span className={`pp-pill st-${c.stage}`} title={c.voidReason || STAGE[c.stage][1]}>{STAGE[c.stage][0]}{c.stage === 'hold' && c.availableAt ? ` until ${new Date(c.availableAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : ''}</span></td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -132,21 +137,28 @@ export default function PartnerDashboard() {
                             </div>
                         )}
                     </div>
+                    <div className="pp-side">
+                    <PayoutPanel stats={stats} program={program} payoutDetails={payoutDetails} openRequest={openRequest} onChange={load} />
                     <div className="pp-panel">
                         <h2>Payment history</h2>
-                        {!payouts.length ? (
-                            <p className="pp-empty">No payments yet. We pay approved commission once it reaches {formatMoney(program.minPayout)}.</p>
+                        {!payouts.filter((p) => p.status !== 'requested').length ? (
+                            <p className="pp-empty">No payments yet.</p>
                         ) : (
-                            <ul className="pp-payouts">
-                                {payouts.map((p) => (
+                            <ul className="pp-payouts" data-testid="payout-history">
+                                {payouts.filter((p) => p.status !== 'requested').map((p) => (
                                     <li key={p._id}>
-                                        <div><b>{formatMoney(p.amount)}</b><small>{p.count} order{p.count === 1 ? '' : 's'}{p.method ? ` · ${p.method}` : ''}{p.reference ? ` · Ref ${p.reference}` : ''}</small></div>
-                                        <span>{day(p.paidAt)}</span>
+                                        <div>
+                                            <b>{formatMoney(p.amount)} <span className={`pp-pill st-${p.status === 'paid' ? 'paid' : 'void'}`}>{PAYOUT_STATUS[p.status]}</span></b>
+                                            <small>{p.method}{mask(p.details) ? ` ${mask(p.details)}` : ''}{p.reference ? ` · Ref ${p.reference}` : ''}</small>
+                                            {p.status === 'rejected' && <small style={{ color: 'var(--cf-red-dark)' }}>{p.rejectReason || 'Not paid'}. The amount is back in your balance.</small>}
+                                        </div>
+                                        <span>{day(p.paidAt || p.createdAt)}</span>
                                     </li>
                                 ))}
                             </ul>
                         )}
                         <p className="pp-fine">Customers count as yours for {program.cookieDays} days after clicking your link; their orders earn for {program.windowDays} days after they sign up. <Link to="/partners">Full rules</Link></p>
+                    </div>
                     </div>
                 </div>
             </section>

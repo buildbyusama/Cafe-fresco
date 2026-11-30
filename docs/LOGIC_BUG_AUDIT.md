@@ -136,14 +136,14 @@ Each fix will be built and tested locally first, and pushed only with your appro
 
 | # | Fix | Verified by |
 |---|---|---|
-| 1 |  uses the local database; Atlas line kept as a comment (Vercel has its own ).  refuses any non-local database. | Plain  connects locally; helper rejects a remote URI |
+| 1 | `.env` uses the local database; the Atlas line is kept as a comment (Vercel has its own `DB_URI`). `tests/lib.js` refuses any non-local database. | Plain `node app.js` connects locally; the helper rejects a remote URI |
 | 2 | Dashboard card counts open orders (pending, preparing, on the way); renamed "Open Orders (not delivered yet)". | Count stays 11 → 11 → 11 through the statuses, drops when delivered |
 | 3 | Track progress follows the order status only. | Paid card order still pending shows "Placed" |
 | 4 | A code that stopped applying at checkout is dropped (order goes ahead with the partner discount or none); the shop shows why and the new total. | Referred + used code → order with 10% partner discount; plain customer → full price, reason returned |
-| 5 | Marking a COD order paid also completes its payment record.  repairs older records (dry run by default; local only unless ). | New COD order → payment Completed; local repair fixed 3 of 3 |
+| 5 | Marking a COD order paid also completes its payment record. `scripts/fixCodPayments.js` repairs older records (dry run by default; local only unless `--allow-remote`). | New COD order → payment Completed; local repair fixed 3 of 3 |
 | 6 | Fallback chatbot says "on the way". | Fallback answer text |
 | 7 | Order email links to My orders instead of promising a shipping email. | Email template |
 | 8 | Partner payout emails and messages show money ("$1.15", "$1,000.00"). | Request below minimum message |
 | 9 | Referred customers don't get a smaller auto code applied (no misleading toast); others still do. | Browser: referred cart shows only the partner discount; plain cart gets the code |
 
-Regression after the fixes: core suite 0 failures; partner suites 45 + 18 + 36 checks and browser walk-throughs 32 + 10 all pass; new  13 checks pass.
+Regression after the fixes: core suite 0 failures; partner suites 45 + 18 + 36 checks and browser walk-throughs 32 + 10 all pass; new `tests/audit-fixes.js` 13 checks pass.

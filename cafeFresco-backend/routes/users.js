@@ -32,8 +32,29 @@ const signIn = (res, user) => {
     res.cookie('userToken', token, userCookieOptions());
 };
 
-// Register route
-router.post('/register', vpnDetect, async (req, res) => {
+// ---- Register: step 1 checks the details and emails a 6-digit code; step 2 verifies it and creates the account ----
+const otp = require('../services/signupOtp');
+const signupLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: Number(process.env.SIGNUP_RATE_LIMIT || 20), message: 'Too many signup attempts, please try again later.' });
+// checking codes has its own allowance (each code already allows only 5 wrong tries)
+const verifyLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: Number(process.env.SIGNUP_VERIFY_RATE_LIMIT || 60), message: 'Too many attempts, please try again later.' });
+const otpFail = (res, err) => {
+    if (err instanceof otp.OtpError) return res.status(err.status).json({ message: err.message, ...(err.fields ? { fields: err.fields } : {}), ...(err.restart ? { restart: true } : {}), ...(err.resendIn ? { resendIn: err.resendIn } : {}) });
+    if (err?.code === 11000) return res.status(409).json({ message: 'An account with this email already exists', fields: { email: 'Already registered' } });
+    console.error(err);
+    return res.status(500).json({ message: 'Internal Server Error' });
+};
+
+// Create the account (after the code is verified, or straight away on a local test server with SIGNUP_OTP=off)
+async function createAccount(req, res, { name, email, passwordHash, phone, address, ref }) {
+    const newUser = await userModal.create({ name, email, password: passwordHash, address, phone });
+    // partner program: credit the partner whose link or code brought this customer
+    await require('../services/partners').attachReferral(newUser, ref);
+    signIn(res, newUser);
+    await mergeAnon(req, res, newUser._id);
+    return res.status(201).json({ message: 'Welcome to Cafe Fresco! Your account is ready.', user: { name: newUser.name, email: newUser.email } });
+}
+
+router.post('/register', signupLimiter, vpnDetect, async (req, res) => {
     try {
         const name = String(req.body.name || '').trim();
         const email = normalizeEmail(req.body.email);
@@ -52,24 +73,37 @@ router.post('/register', vpnDetect, async (req, res) => {
         if (await userModal.exists({ email })) {
             return res.status(409).json({ message: 'An account with this email already exists', fields: { email: 'Already registered' } });
         }
+        const details = { name, email, passwordHash: await bcrypt.hash(password, 10), phone, address, ref: String(req.body.ref || '').trim().slice(0, 20) };
+        if (!otp.otpEnabled()) return createAccount(req, res, details);
 
-        const newUser = await userModal.create({
-            name,
-            email,
-            password: await bcrypt.hash(password, 10),
-            address,
-            phone,
-        });
-
-        // partner program: credit the partner whose link or code brought this customer
-        await require('../services/partners').attachReferral(newUser, req.body.ref);
-        signIn(res, newUser);
-        await mergeAnon(req, res, newUser._id);
-        return res.status(201).json({ message: 'User registered successfully!', user: { name: newUser.name, email: newUser.email } });
+        const sent = await otp.start(details);
+        return res.status(202).json({ message: `We sent a 6-digit code to ${email}.`, pending: true, email, resendIn: sent.resendIn });
     } catch (err) {
-        if (err?.code === 11000) return res.status(409).json({ message: 'An account with this email already exists' });
-        console.error(err);
-        return res.status(500).json({ message: 'Internal Server Error' });
+        return otpFail(res, err);
+    }
+});
+
+router.post('/register/resend', signupLimiter, async (req, res) => {
+    try {
+        const email = normalizeEmail(req.body.email);
+        if (!validator.isEmail(email)) return res.status(400).json({ message: 'Enter a valid email' });
+        const sent = await otp.resend(email);
+        return res.json({ message: `We sent a new code to ${email}.`, resendIn: sent.resendIn });
+    } catch (err) {
+        return otpFail(res, err);
+    }
+});
+
+router.post('/register/verify', verifyLimiter, async (req, res) => {
+    try {
+        const email = normalizeEmail(req.body.email);
+        if (!validator.isEmail(email)) return res.status(400).json({ message: 'Enter a valid email' });
+        const p = await otp.verify(email, req.body.code);
+        // someone finished signing up with this email meanwhile
+        if (await userModal.exists({ email })) return res.status(409).json({ message: 'An account with this email already exists. Please sign in.' });
+        return await createAccount(req, res, { name: p.name, email: p.email, passwordHash: p.passwordHash, phone: p.phone, address: p.address, ref: p.ref });
+    } catch (err) {
+        return otpFail(res, err);
     }
 });
 

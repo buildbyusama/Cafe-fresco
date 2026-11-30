@@ -49,6 +49,23 @@ const SignUp = () => {
     const [errors, setErrors] = useState({});
     const [formError, setFormError] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    // email code step: null until the server has sent a code
+    const [verify, setVerify] = useState(null); // { email }
+    const [code, setCode] = useState('');
+    const [codeError, setCodeError] = useState('');
+    const [resendIn, setResendIn] = useState(0);
+    useEffect(() => {
+        if (resendIn <= 0) return undefined;
+        const t = setTimeout(() => setResendIn((n) => n - 1), 1000);
+        return () => clearTimeout(t);
+    }, [resendIn]);
+
+    const finish = async (data) => {
+        await refreshSession();
+        toast.success(data.message || 'Welcome!');
+        playSound();
+        navigate(next, { replace: true });
+    };
 
     useEffect(() => {
         if (authStatus === 'authenticated') navigate(next, { replace: true });
@@ -93,10 +110,16 @@ const SignUp = () => {
                 return;
             }
 
-            await refreshSession();
-            toast.success(data.message || 'Welcome!');
-            playSound();
-            navigate(next, { replace: true });
+            if (res.status === 202 && data.pending) {
+                // the account is created after the emailed code is entered
+                setVerify({ email: data.email });
+                setCode('');
+                setCodeError('');
+                setResendIn(data.resendIn || 60);
+                toast.success(data.message);
+                return;
+            }
+            await finish(data);
         } catch (error) {
             console.error('Signup error:', error.message);
             setFormError('Could not reach the server. Check your connection and try again.');
@@ -106,7 +129,76 @@ const SignUp = () => {
         }
     };
 
+    const handleVerify = async (e) => {
+        e.preventDefault();
+        if (submitting) return;
+        const clean = code.replace(/\D/g, '');
+        if (clean.length !== 6) {
+            setCodeError('Enter the 6-digit code from the email');
+            return;
+        }
+        setSubmitting(true);
+        const { ok, status, data } = await apiFetch('/user/register/verify', { method: 'POST', body: { email: verify.email, code: clean } });
+        setSubmitting(false);
+        if (ok) return finish(data);
+        playSound();
+        if (data.restart) {
+            setVerify(null);
+            setFormError(data.message);
+            return;
+        }
+        setCodeError(data.message || 'Could not verify the code');
+        if (status === 409) toast.error(data.message);
+    };
+
+    const handleResend = async () => {
+        if (resendIn > 0) return;
+        const { ok, data } = await apiFetch('/user/register/resend', { method: 'POST', body: { email: verify.email } });
+        if (data.resendIn) setResendIn(data.resendIn);
+        if (ok) {
+            setCode('');
+            setCodeError('');
+            toast.success(data.message);
+        } else if (data.restart) {
+            setVerify(null);
+            setFormError(data.message);
+        } else {
+            toast.error(data.message || 'Could not send a new code');
+        }
+    };
+
     const qs = next !== '/' ? `?next=${encodeURIComponent(next)}` : '';
+
+    if (verify) {
+        return (
+            <AuthLayout
+                title={<>Check your <span style={{ color: 'var(--cf-red)' }}>email</span></>}
+                subtitle={<>We sent a 6-digit code to <b>{verify.email}</b>. Enter it to finish creating your account.</>}
+                perks={['The code expires in 10 minutes', "Can't find it? Check spam or promotions", 'You can ask for a new code']}
+                footer={<>Wrong email? <button type="button" className="fa-linkbtn" onClick={() => { setVerify(null); setTimeout(() => document.getElementById('signup-email')?.focus(), 0); }}>Change it</button></>}
+            >
+                <form noValidate onSubmit={handleVerify} className="fa-fields" data-testid="otp-form">
+                    <AuthField
+                        id="signup-code"
+                        label="Verification code"
+                        icon="bi-shield-lock"
+                        autoComplete="one-time-code"
+                        placeholder="123456"
+                        value={code}
+                        onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); if (codeError) setCodeError(''); }}
+                        error={codeError}
+                        autoFocus
+                    />
+                    <button type="submit" className="fh-btn fh-btn-red fa-submit" disabled={submitting || code.length !== 6}>
+                        {submitting ? <><span className="spinner-border spinner-border-sm" aria-hidden="true" /> Checking…</> : <>Verify and create account <i className="bi bi-arrow-right" /></>}
+                    </button>
+                    <button type="button" className="fa-linkbtn" onClick={handleResend} disabled={resendIn > 0} data-testid="otp-resend">
+                        {resendIn > 0 ? `Send a new code in ${resendIn}s` : 'Send a new code'}
+                    </button>
+                </form>
+            </AuthLayout>
+        );
+    }
 
     return (
         <AuthLayout
@@ -148,7 +240,7 @@ const SignUp = () => {
                 <button type="submit" className="fh-btn fh-btn-red fa-submit" disabled={submitting}>
                     {submitting ? (
                         <>
-                            <span className="spinner-border spinner-border-sm" aria-hidden="true" /> Creating account…
+                            <span className="spinner-border spinner-border-sm" aria-hidden="true" /> Sending code…
                         </>
                     ) : (
                         <>

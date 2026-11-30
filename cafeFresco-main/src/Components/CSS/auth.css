@@ -377,3 +377,21 @@
     border: 8px solid #fff;
     box-shadow: 0 22px 40px rgba(80, 10, 0, 0.35);
 }
+
+/* text button (signup email code: resend / change email) */
+.fa-linkbtn {
+    background: none;
+    border: 0;
+    padding: 6px 2px;
+    min-height: 40px;
+    color: var(--cf-red);
+    font: inherit;
+    font-weight: 600;
+    font-size: 0.9rem;
+    cursor: pointer;
+    justify-self: center;
+}
+.fa-linkbtn:disabled {
+    color: var(--cf-muted);
+    cursor: default;
+}

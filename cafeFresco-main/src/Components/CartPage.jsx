@@ -15,7 +15,7 @@ const CartPage = () => {
     // The context cart (the server's response) is the only source for lines and totals
     const {
         cart, getCart, removeFromCart, updateCartItemQuantity, pendingIds, subtotal, totalPrice, discountAmount,
-        discountApplied, discountStale, appliedCode, autoApplied, applyDiscount, clearDiscount, loading, cartLoaded
+        discountApplied, discountStale, appliedCode, autoApplied, applyDiscount, clearDiscount, loading, cartLoaded, referral
     } = useContext(productContext);
     const [discountCode, setDiscountCode] = useState('');
     const [applying, setApplying] = useState(false);
@@ -209,12 +209,19 @@ const CartPage = () => {
                                         </button>
                                     )}
                                 </form>
-                                {discountApplied && <div className="fk-code-ok"><i className="bi bi-check-circle-fill" /> {autoApplied ? `We applied ${appliedCode} for you, your best available code` : `Code ${appliedCode} applied`}</div>}
+                                {referral?.applied && (
+                                    <div className="fk-code-ok" data-testid="referral-note">
+                                        <i className="bi bi-stars" /> {referral.percent}% partner discount from {referral.code}{referral.scope === 'first' ? ' on your first order' : ''}
+                                        {discountApplied ? `. It's bigger than ${appliedCode}, so the code isn't used and stays available.` : ''}
+                                    </div>
+                                )}
+                                {discountApplied && !referral?.applied && <div className="fk-code-ok"><i className="bi bi-check-circle-fill" /> {autoApplied ? `We applied ${appliedCode} for you, your best available code` : `Code ${appliedCode} applied`}</div>}
 
                                 <div className="fk-rows">
                                     <div className="fk-row"><span>Subtotal ({itemCount} {itemCount === 1 ? 'item' : 'items'})</span><span>{formatMoney(subtotal)}</span></div>
                                     {savedOnItems > 0.004 && <div className="fk-row is-off"><span>Dish discounts (included)</span><span>−{formatMoney(savedOnItems)}</span></div>}
-                                    {discountApplied && (
+                                    {referral?.applied && <div className="fk-row is-off" data-testid="referral-row"><span>Partner discount ({referral.code} · {referral.percent}%)</span><span>−{formatMoney(referral.amount)}</span></div>}
+                                    {discountApplied && !referral?.applied && (
                                         <div className="fk-row is-off" data-testid="cart-breakdown">
                                             <span>Discount ({appliedCode})</span>
                                             <span>{discountStale ? 'updating…' : `−${formatMoney(discountAmount)}`}</span>

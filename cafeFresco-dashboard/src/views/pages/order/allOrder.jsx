@@ -357,7 +357,7 @@ const OrderDashboard = () => {
                                     <Stack direction="row" sx={{ justifyContent: 'space-between', color: '#6B6B6B' }}><span>Subtotal</span><span>{formatMoney(v.subtotal)}</span></Stack>
                                 )}
                                 {v.discountAmount > 0 && (
-                                    <Stack direction="row" sx={{ justifyContent: 'space-between', color: '#2E7D4F' }}><span>Discount{v.discountCode ? ` (${v.discountCode})` : ''}</span><span>−{formatMoney(v.discountAmount)}</span></Stack>
+                                    <Stack direction="row" sx={{ justifyContent: 'space-between', color: '#2E7D4F' }}><span>{v.referralCode ? `Partner discount (${v.referralCode} · ${v.referralPercent}%)` : `Discount${v.discountCode ? ` (${v.discountCode})` : ''}`}</span><span>−{formatMoney(v.discountAmount)}</span></Stack>
                                 )}
                                 <Divider sx={{ my: 0.5 }} />
                                 <Stack direction="row" sx={{ justifyContent: 'space-between', fontWeight: 800, fontSize: '1rem' }}><span>Total</span><span>{formatMoney(v.totalAmount)}</span></Stack>

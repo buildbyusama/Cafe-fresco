@@ -70,6 +70,8 @@ export default function PartnerProgram() {
     };
 
     const rate = program?.commissionRate ?? 10;
+    const off = program?.customerDiscount ?? 0;
+    const offWhen = program?.customerDiscountScope === 'window' ? `every order in their first ${program?.windowDays ?? 60} days` : 'their first order';
     const field = (id, label, icon, input, opts = {}) => (
         <div className={`fc-field${opts.full ? ' full' : ''}`}>
             <label htmlFor={id}>
@@ -96,13 +98,14 @@ export default function PartnerProgram() {
                     </h1>
                     <p className="fp-lead" style={{ margin: '0 auto' }}>
                         Join the Cafe Fresco Partner Program. Get your own link and code, share it with your followers, and earn commission on every delivered order they place.
+                        {off > 0 && <> Your followers get <b>{off}% off {offWhen}</b>.</>}
                     </p>
                 </div>
 
                 <div className="pp-steps">
                     {[
                         ['bi-pencil-square', 'Apply', 'Tell us about your social channels. We review every application.'],
-                        ['bi-link-45deg', 'Share', 'Get a personal link and code to post on Instagram, TikTok, YouTube and more.'],
+                        ['bi-link-45deg', 'Share', off > 0 ? `Post your personal link and code. Followers who sign up with it get ${off}% off ${offWhen}.` : 'Get a personal link and code to post on Instagram, TikTok, YouTube and more.'],
                         ['bi-cash-coin', 'Earn', `Earn ${rate}% of what your referred customers pay, paid out by our team.`]
                     ].map(([icon, title, text], i) => (
                         <div className="pp-step" key={title}>
@@ -120,6 +123,7 @@ export default function PartnerProgram() {
                         <ul>
                             <li><i className="bi bi-person-plus" /> <span>A customer counts as yours when they <b>sign up within {program?.cookieDays ?? 30} days</b> of clicking your link, or enter your code when signing up. Only new accounts count.</span></li>
                             <li><i className="bi bi-bag-check" /> <span>You earn <b>{rate}% of what they pay</b> (after discounts) on orders placed in their <b>first {program?.windowDays ?? 60} days</b>.</span></li>
+                            {off > 0 && <li><i className="bi bi-stars" /> <span>Your customers get <b>{off}% off {offWhen}</b>, applied automatically. If they also have a discount code, they get whichever is bigger.</span></li>}
                             <li><i className="bi bi-hourglass-split" /> <span>Commission is <b>pending</b> once an order is paid and <b>approved</b> when it&apos;s delivered.</span></li>
                             <li><i className="bi bi-x-octagon" /> <span>Cancelled or refunded orders don&apos;t earn commission.</span></li>
                             <li><i className="bi bi-wallet2" /> <span>We pay approved commission once your balance reaches <b>{formatMoney(program?.minPayout ?? 10)}</b>. You&apos;ll see every payment on your dashboard.</span></li>

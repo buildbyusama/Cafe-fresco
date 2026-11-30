@@ -11,7 +11,7 @@ import './CSS/checkout.css';
 
 const Payment = () => {
     // Every number comes from the derived cart values (same as the cart page)
-    const { cart, subtotal, totalPrice, discountAmount, discountApplied, appliedCode, shippingAddress, user, cartLoaded } = useContext(productContext);
+    const { cart, subtotal, totalPrice, discountAmount, discountApplied, appliedCode, shippingAddress, user, cartLoaded, referral } = useContext(productContext);
 
     useEffect(() => {
         window.scrollTo(0, 0);
@@ -79,7 +79,8 @@ const Payment = () => {
                         </ul>
                         <div className="fk-rows">
                             <div className="fk-row"><span>Subtotal</span><span>{formatMoney(subtotal)}</span></div>
-                            {discountApplied && <div className="fk-row is-off"><span>Discount ({appliedCode})</span><span>−{formatMoney(discountAmount)}</span></div>}
+                            {referral?.applied && <div className="fk-row is-off" data-testid="referral-row"><span>Partner discount ({referral.code} · {referral.percent}%)</span><span>−{formatMoney(referral.amount)}</span></div>}
+                            {discountApplied && !referral?.applied && <div className="fk-row is-off"><span>Discount ({appliedCode})</span><span>−{formatMoney(discountAmount)}</span></div>}
                             <div className="fk-row"><span>Delivery</span><span style={{ color: '#1e7a45', fontWeight: 600 }}>Free</span></div>
                         </div>
                         <div className="fk-total" style={{ marginBottom: 0 }}>

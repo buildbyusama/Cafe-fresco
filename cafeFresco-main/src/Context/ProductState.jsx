@@ -42,6 +42,8 @@ const ProductState = (props) => {
     };
     // Server preview for appliedCode: {code, subtotal, discountAmount, total}
     const [discountPreview, setDiscountPreview] = useState(null);
+    // partner program: automatic discount for a customer who signed up with a partner ({code, percent, scope} or null)
+    const [referralOffer, setReferralOffer] = useState(null);
     // Cart lines with a quantity request in flight (their +/- are locked)
     const [pendingIds, setPendingIds] = useState([]);
     // Delivery details from the Address step, sent with /order/create.
@@ -68,6 +70,7 @@ const ProductState = (props) => {
         setWishlist([]);
         setAppliedCode('');
         setDiscountPreview(null);
+        setReferralOffer(null);
         setPendingIds([]);
         setShippingAddress(null);
     };
@@ -76,8 +79,13 @@ const ProductState = (props) => {
     const subtotal = useMemo(() => round2(cart.reduce((acc, item) => (item.available === false ? acc : acc + item.price * item.quantity), 0)), [cart]);
     const discountApplied = Boolean(appliedCode && discountPreview);
     const originalTotal = subtotal;
-    const totalPrice = discountApplied ? discountPreview.total : subtotal;
-    const discountAmount = discountApplied ? discountPreview.discountAmount : 0;
+    const codeAmount = discountApplied ? discountPreview.discountAmount : 0;
+    // the server applies the bigger of the code and the partner discount (no stacking); show the same
+    const referralAmount = referralOffer ? round2((subtotal * referralOffer.percent) / 100) : 0;
+    const referralApplied = referralAmount > 0 && referralAmount > codeAmount;
+    const referral = referralOffer ? { ...referralOffer, amount: referralAmount, applied: referralApplied } : null;
+    const totalPrice = referralApplied ? round2(subtotal - referralAmount) : discountApplied ? discountPreview.total : subtotal;
+    const discountAmount = referralApplied ? referralAmount : codeAmount;
     // The cart changed since the code was last checked (the re-check is on its way): the total above
     // is from the old cart, so the UI shows it as updating and blocks checkout until it is fresh
     const discountStale = discountApplied && round2(discountPreview.subtotal) !== subtotal && !cart.some((i) => i.available === false);
@@ -233,6 +241,14 @@ const ProductState = (props) => {
         return () => { alive = false; clearTimeout(t); };
     }, [authStatus, cartLoaded, cartKey, appliedCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // partner program: the referred customer's automatic discount (re-checked when the cart changes: a placed order empties it)
+    useEffect(() => {
+        if (authStatus !== 'authenticated') { setReferralOffer(null); return undefined; }
+        let alive = true;
+        apiFetch('/partners/my-offer').then(({ ok, data }) => alive && setReferralOffer(ok ? data.offer : null));
+        return () => { alive = false; };
+    }, [authStatus, cartKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
     // D5: keep the applied code and re-check it whenever the server cart changes
     // (an empty cart only clears the code once the cart has really loaded — on a refresh it starts empty)
     useEffect(() => {
@@ -305,7 +321,7 @@ const ProductState = (props) => {
 
 
     return (
-        <productContext.Provider value={{ user, authStatus, cartLoaded, refreshSession, logout, cart, getCart, addToCart, updateCartItemQuantity, removeFromCart, pendingIds, wishlist, wishlistLoading, wishlistCount, wishlistIds, getWishlist, addToWish, removeFromWish, categories, fetchCategories, subtotal, totalPrice, originalTotal, discountAmount, discountApplied, discountStale, appliedCode, autoApplied, applyDiscount, clearDiscount, shippingAddress, setShippingAddress, playSound, loading }}>
+        <productContext.Provider value={{ referral, user, authStatus, cartLoaded, refreshSession, logout, cart, getCart, addToCart, updateCartItemQuantity, removeFromCart, pendingIds, wishlist, wishlistLoading, wishlistCount, wishlistIds, getWishlist, addToWish, removeFromWish, categories, fetchCategories, subtotal, totalPrice, originalTotal, discountAmount, discountApplied, discountStale, appliedCode, autoApplied, applyDiscount, clearDiscount, shippingAddress, setShippingAddress, playSound, loading }}>
             {props.children}
         </productContext.Provider>
     );

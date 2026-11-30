@@ -30,7 +30,7 @@ const FIELDS = [
 
 const Address = () => {
     const navigate = useNavigate();
-    const { shippingAddress, setShippingAddress, cart, cartLoaded, subtotal, totalPrice, discountApplied, discountAmount, appliedCode } = useContext(productContext);
+    const { shippingAddress, setShippingAddress, cart, cartLoaded, subtotal, totalPrice, discountApplied, discountAmount, appliedCode, referral } = useContext(productContext);
     const BASE_URL = import.meta.env.VITE_BASE_URL;
     const [addressDetail, setAddressDetail] = useState(shippingAddress || { fullName: '', phone: '', city: '', zip: '', line1: '' });
     const [errors, setErrors] = useState({});
@@ -147,7 +147,8 @@ const Address = () => {
                         </ul>
                         <div className="fk-rows">
                             <div className="fk-row"><span>Subtotal</span><span>{formatMoney(subtotal)}</span></div>
-                            {discountApplied && <div className="fk-row is-off"><span>Discount ({appliedCode})</span><span>−{formatMoney(discountAmount)}</span></div>}
+                            {referral?.applied && <div className="fk-row is-off" data-testid="referral-row"><span>Partner discount ({referral.code} · {referral.percent}%)</span><span>−{formatMoney(referral.amount)}</span></div>}
+                            {discountApplied && !referral?.applied && <div className="fk-row is-off"><span>Discount ({appliedCode})</span><span>−{formatMoney(discountAmount)}</span></div>}
                             <div className="fk-row"><span>Delivery</span><span style={{ color: '#1e7a45', fontWeight: 600 }}>Free</span></div>
                         </div>
                         <div className="fk-total" style={{ marginBottom: 0 }}>

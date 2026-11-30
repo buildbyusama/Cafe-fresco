@@ -13,6 +13,9 @@ const orderSchema = new mongoose.Schema({
     subtotal: { type: Number },
     discountCode: { type: String, default: null },
     discountAmount: { type: Number, default: 0 },
+    // partner program: the referred customer's automatic discount (used instead of a code when it is bigger)
+    referralCode: { type: String, default: null },
+    referralPercent: { type: Number, default: null },
     totalAmount: { type: Number, required: true },
     // Optional at schema level so legacy orders load; required by /order/create
     shippingAddress: {

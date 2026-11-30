@@ -18,7 +18,7 @@ const T = Date.now();
 const em = (n) => `pt-${n}-${T}@example.com`;
 
 (async () => {
-    await m.connect(process.env.DB_URI);
+    await m.connect('mongodb://127.0.0.1:27017/cafefresco'); // always the local database, never .env (which may point at Atlas)
     const db = m.connection.db;
     const reg = async (n, ref) => { const x = await req('POST', '/user/register', { name: 'Test ' + n, email: em(n), password: 'Test@12345', ref }); return { ...x, c: ck(x.r) }; };
     const u = async (n) => db.collection('users').findOne({ email: em(n) });

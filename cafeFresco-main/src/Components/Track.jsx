@@ -180,6 +180,7 @@ const Track = () => {
                                             <span><i className={`bi ${order.paymentMethod === 'card' ? 'bi-credit-card' : 'bi-cash-coin'}`} /> {order.paymentMethod === 'card' ? 'Card' : 'Cash on delivery'}</span>
                                             {order.shippingAddress?.city && <span><i className="bi bi-geo-alt" /> {order.shippingAddress.city}</span>}
                                             {order.discountCode && <span><i className="bi bi-tag" /> {order.discountCode}</span>}
+                                            {order.referralCode && <span><i className="bi bi-stars" /> {order.referralPercent}% partner discount</span>}
                                         </div>
                                         <div className="fx-total">
                                             Total <b>{formatMoney(order.totalAmount)}</b>

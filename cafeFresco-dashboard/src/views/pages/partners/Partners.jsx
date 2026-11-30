@@ -466,7 +466,7 @@ function ProgramSettings({ program, onSaved }) {
         setSaving(true);
         setErrors({});
         try {
-            const r = await apiFetch('/partners/admin/program', { method: 'PUT', body: { enabled: f.enabled, commissionRate: Number(f.commissionRate), cookieDays: Number(f.cookieDays), windowDays: Number(f.windowDays), minPayout: Number(f.minPayout) } });
+            const r = await apiFetch('/partners/admin/program', { method: 'PUT', body: { enabled: f.enabled, commissionRate: Number(f.commissionRate), cookieDays: Number(f.cookieDays), windowDays: Number(f.windowDays), minPayout: Number(f.minPayout), customerDiscount: Number(f.customerDiscount), customerDiscountScope: f.customerDiscountScope } });
             notify.success(r.message);
             onSaved();
         } catch (e) {
@@ -486,6 +486,11 @@ function ProgramSettings({ program, onSaved }) {
                 {num('cookieDays', 'Link attribution window', 'days', 'A signup counts for a partner if it comes this many days after clicking their link.')}
                 {num('windowDays', 'Commission window', 'days', 'Orders placed this many days after signup earn commission.')}
                 {num('minPayout', 'Minimum payout', '', 'Approved balance needed before you can pay a partner.')}
+                {num('customerDiscount', 'Discount for referred customers', '%', 'Applied automatically at checkout to customers who signed up with a partner. 0 turns it off.')}
+                <TextField select label="Customer discount applies to" value={f.customerDiscountScope || 'first'} onChange={set('customerDiscountScope')} helperText="Every order within the commission window costs more; first order is the usual choice.">
+                    <MenuItem value="first">Their first order only</MenuItem>
+                    <MenuItem value="window">Every order within the commission window</MenuItem>
+                </TextField>
                 <Box><Button variant="contained" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save settings'}</Button></Box>
             </Stack>
             <Box sx={{ p: 2, bgcolor: '#FAF9F6', borderRadius: '12px', fontSize: '0.85rem', lineHeight: 1.6 }}>
@@ -493,6 +498,7 @@ function ProgramSettings({ program, onSaved }) {
                 <ul style={{ margin: 0, paddingLeft: 18 }}>
                     <li><b>Who counts:</b> new customers who sign up with the partner&apos;s code, or within {f.cookieDays} days of clicking their link. Existing accounts never count. A partner can&apos;t refer their own account or email.</li>
                     <li><b>Which orders:</b> paid orders placed within {f.windowDays} days of the customer signing up. Commission = rate × what the customer paid after discounts. The rate is fixed when the order is paid.</li>
+                    <li><b>Customer discount:</b> {Number(f.customerDiscount) > 0 ? <>referred customers get {f.customerDiscount}% off {f.customerDiscountScope === 'window' ? `every order for ${f.windowDays} days` : 'their first order'}, automatically. It doesn&apos;t stack with discount codes: the bigger one applies, and a code that isn&apos;t used stays available. A cancelled first order gives the discount back. Commission is on the price after the discount.</> : 'off.'}</li>
                     <li><b>Pending → approved:</b> pending once paid, approved when the order is delivered (Completed). Only approved commission can be paid out.</li>
                     <li><b>Cancellations &amp; refunds:</b> a cancelled order voids its commission automatically, including orders cancelled after payment (refunded). For refunds made outside the system, void the commission by hand.</li>
                     <li><b>Paid is final:</b> once a commission is in a payout it can&apos;t be voided; settle any later refund with the partner directly.</li>

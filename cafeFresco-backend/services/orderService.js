@@ -53,6 +53,19 @@ async function createOrderFromCart(userId, { shippingAddress, discountCode, paym
     let discountAmount = 0;
     if (discountCode) ({ discount, discountAmount } = await validateDiscount({ code: discountCode, userId, subtotal }));
 
+    // partner program: a referred customer's automatic discount. No stacking: the bigger one wins,
+    // and a code that loses is not redeemed (the customer keeps it for later).
+    let referral = null;
+    const offer = await require('./partners').referralOffer(userId);
+    if (offer) {
+        const amount = round2((subtotal * offer.percent) / 100);
+        if (amount > discountAmount) {
+            referral = offer;
+            discount = null;
+            discountAmount = amount;
+        }
+    }
+
     let reserved = [];
     let redeemed = false;
     try {
@@ -68,6 +81,8 @@ async function createOrderFromCart(userId, { shippingAddress, discountCode, paym
             subtotal,
             discountCode: discount ? discount.code : null,
             discountAmount,
+            referralCode: referral ? referral.code : null,
+            referralPercent: referral ? referral.percent : null,
             totalAmount: round2(Math.max(0, subtotal - discountAmount)),
             shippingAddress: address.value,
             paymentMethod: method,

@@ -30,10 +30,15 @@ const SignUp = () => {
     const next = safeNext(searchParams.get('next'));
     const [formData, setFormData] = useState({ name: '', email: '', password: '', confirm: '', ref: savedReferral() });
     const [refState, setRefState] = useState(''); // '' | 'valid' | 'invalid'
+    const [refOff, setRefOff] = useState(null); // the program's customer discount, for the hint
 
     // partner program: a code saved from a partner's link counts only within the program's window
     useEffect(() => {
-        apiFetch('/partners/program').then(({ ok, data }) => ok && setFormData((f) => (f.ref && !savedReferral(data.cookieDays) ? { ...f, ref: '' } : f)));
+        apiFetch('/partners/program').then(({ ok, data }) => {
+            if (!ok) return;
+            setRefOff(data.customerDiscount > 0 ? `${data.customerDiscount}% off ${data.customerDiscountScope === 'window' ? 'your orders' : 'your first order'}` : null);
+            setFormData((f) => (f.ref && !savedReferral(data.cookieDays) ? { ...f, ref: '' } : f));
+        });
     }, []);
     useEffect(() => {
         const code = formData.ref.trim();
@@ -137,7 +142,7 @@ const SignUp = () => {
                     placeholder="e.g. AYESHA27"
                     value={formData.ref}
                     onChange={setField('ref')}
-                    hint={refState === 'valid' ? '✓ Code applied' : refState === 'invalid' ? "We don't recognise this code. You can still sign up." : undefined}
+                    hint={refState === 'valid' ? `✓ Code applied${refOff ? `: ${refOff}` : ''}` : refState === 'invalid' ? "We don't recognise this code. You can still sign up." : undefined}
                 />
                 {formError && <div className="fa-error" role="alert"><i className="bi bi-exclamation-circle" /> {formError}</div>}
                 <button type="submit" className="fh-btn fh-btn-red fa-submit" disabled={submitting}>

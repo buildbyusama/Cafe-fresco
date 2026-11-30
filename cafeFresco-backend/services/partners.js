@@ -41,12 +41,17 @@ async function updateProgram(body) {
         if (body[k] === undefined) return;
         const v = Number(body[k]);
         if (!Number.isFinite(v) || v < min || v > max) throw new PartnerError(`${k} must be between ${min} and ${max}`, 400, { [k]: `Between ${min} and ${max}` });
-        set[k] = k === 'commissionRate' || k === 'minPayout' ? round2(v) : Math.round(v);
+        set[k] = ['commissionRate', 'minPayout', 'customerDiscount'].includes(k) ? round2(v) : Math.round(v);
     };
     num('commissionRate', 0, 50);
     num('cookieDays', 1, 365);
     num('windowDays', 1, 3650);
     num('minPayout', 0, 100000);
+    num('customerDiscount', 0, 50);
+    if (body.customerDiscountScope !== undefined) {
+        if (!['first', 'window'].includes(body.customerDiscountScope)) throw new PartnerError('Choose first order or every order', 400, { customerDiscountScope: 'Invalid' });
+        set.customerDiscountScope = body.customerDiscountScope;
+    }
     if (body.enabled !== undefined) set.enabled = Boolean(body.enabled);
     return Program.findOneAndUpdate({ key: 'program' }, { $set: set }, { upsert: true, new: true, setDefaultsOnInsert: true }).lean();
 }
@@ -160,6 +165,21 @@ async function attachReferral(user, code) {
 }
 
 const isValidCode = async (code) => Boolean(await Partner.exists({ code: String(code || '').trim().toUpperCase(), status: 'approved' }));
+
+// ---------- customer discount ----------
+// The automatic discount a referred customer gets right now, or null. Same rules as commission eligibility
+// (approved partner, within windowDays of signup), plus "first order only" when the scope says so.
+async function referralOffer(userId) {
+    const customer = await User.findById(userId).select('referredBy referredAt').lean();
+    if (!customer?.referredBy) return null;
+    const [partner, program] = await Promise.all([Partner.findById(customer.referredBy).select('code status').lean(), getProgram()]);
+    if (!partner || partner.status !== 'approved' || !(program.customerDiscount > 0)) return null;
+    const endsAt = new Date(new Date(customer.referredAt).getTime() + program.windowDays * 864e5);
+    if (endsAt < new Date()) return null;
+    // an earlier order that wasn't cancelled uses up a first-order discount (abandoned card orders get cancelled)
+    if (program.customerDiscountScope === 'first' && (await Order.exists({ userId, orderStatus: { $ne: 'cancelled' } }))) return null;
+    return { code: partner.code, percent: program.customerDiscount, scope: program.customerDiscountScope, endsAt };
+}
 
 // ---------- commissions ----------
 // Brings the order's commission in line with the order. Idempotent; call after any payment/status change. Never throws.
@@ -282,4 +302,4 @@ async function partnerStats(partnerId) {
 
 const shopUrl = () => (process.env.EMAIL_USER_URL || process.env.CLIENT_URL || '').replace(/\/+$/, '');
 
-module.exports = { PartnerError, PLATFORMS, getProgram, updateProgram, apply, review, makeCode, recordClick, attachReferral, isValidCode, syncOrder, voidCommission, createPayout, partnerStats, shopUrl };
+module.exports = { referralOffer, PartnerError, PLATFORMS, getProgram, updateProgram, apply, review, makeCode, recordClick, attachReferral, isValidCode, syncOrder, voidCommission, createPayout, partnerStats, shopUrl };

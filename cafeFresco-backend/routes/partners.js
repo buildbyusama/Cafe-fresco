@@ -25,7 +25,7 @@ const publicPartner = (p) => ({ _id: p._id, name: p.name, email: p.email, social
 router.get('/program', async (req, res) => {
     try {
         const p = await svc.getProgram();
-        res.json({ enabled: p.enabled, commissionRate: p.commissionRate, cookieDays: p.cookieDays, windowDays: p.windowDays, minPayout: p.minPayout });
+        res.json({ enabled: p.enabled, commissionRate: p.commissionRate, cookieDays: p.cookieDays, windowDays: p.windowDays, minPayout: p.minPayout, customerDiscount: p.customerDiscount, customerDiscountScope: p.customerDiscountScope });
     } catch (err) {
         fail(res, err, 'load the program');
     }
@@ -49,6 +49,15 @@ router.get('/check/:code', limit(120), async (req, res) => {
 });
 
 // ---------- the logged-in customer / partner ----------
+// The referred customer's automatic discount for the cart and checkout (null when none applies)
+router.get('/my-offer', isLogged, async (req, res) => {
+    try {
+        res.json({ offer: await svc.referralOffer(req.user.userId) });
+    } catch (err) {
+        fail(res, err, 'load your discount');
+    }
+});
+
 router.post('/apply', isLogged, limit(10), async (req, res) => {
     try {
         const p = await svc.apply(req.user.userId, req.body);
@@ -74,7 +83,7 @@ router.get('/me', isLogged, async (req, res) => {
             Object.assign(out, {
                 link: `${svc.shopUrl()}/?ref=${p.code}`,
                 rate: p.commissionRate ?? program.commissionRate,
-                program: { cookieDays: program.cookieDays, windowDays: program.windowDays, minPayout: program.minPayout },
+                program: { cookieDays: program.cookieDays, windowDays: program.windowDays, minPayout: program.minPayout, customerDiscount: program.customerDiscount, customerDiscountScope: program.customerDiscountScope },
                 stats,
                 // no customer names or emails: order reference, amounts and status only
                 commissions: commissions.map((c) => ({ _id: c._id, order: `#${String(c.order?._id || c.order).slice(-6).toUpperCase()}`, orderStatus: c.order?.orderStatus || null, orderTotal: c.orderTotal, rate: c.rate, amount: c.amount, status: c.status, voidReason: c.voidReason, createdAt: c.createdAt })),

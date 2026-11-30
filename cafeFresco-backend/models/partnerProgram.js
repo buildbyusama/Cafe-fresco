@@ -8,6 +8,8 @@ const partnerProgramSchema = new mongoose.Schema({
     cookieDays: { type: Number, min: 1, max: 365, default: 30 }, // a click counts if the signup follows within this many days
     windowDays: { type: Number, min: 1, max: 3650, default: 60 }, // orders within this many days of signup earn commission
     minPayout: { type: Number, min: 0, default: 10 }, // smallest approved balance an admin pays out
+    customerDiscount: { type: Number, min: 0, max: 50, default: 10 }, // % off for customers who signed up with a partner (0 = off)
+    customerDiscountScope: { type: String, enum: ['first', 'window'], default: 'first' }, // first order only, or every order within windowDays
 }, { timestamps: true });
 
 module.exports = mongoose.model('partnerProgram', partnerProgramSchema);

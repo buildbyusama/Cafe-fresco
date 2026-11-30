@@ -37,7 +37,7 @@ export default function PartnerDashboard() {
     if (!data.partner || !['approved', 'suspended'].includes(data.partner.status)) return <Navigate to="/partners" replace />;
 
     const { partner, link, rate, stats, commissions, payouts, program } = data;
-    const text = encodeURIComponent(`I love the food at Cafe Fresco! Order with my link or use code ${partner.code} when you sign up:`);
+    const text = encodeURIComponent(`I love the food at Cafe Fresco! Sign up with my link or code ${partner.code}${program.customerDiscount > 0 ? ` and get ${program.customerDiscount}% off ${program.customerDiscountScope === 'window' ? 'your orders' : 'your first order'}` : ''}:`);
     const url = encodeURIComponent(link);
     const share = [
         ['WhatsApp', 'bi-whatsapp', `https://wa.me/?text=${text}%20${url}`],
@@ -57,7 +57,7 @@ export default function PartnerDashboard() {
                     <div>
                         <div className="fh-eyebrow">Partner dashboard</div>
                         <h1 className="fp-title" style={{ margin: 0 }}>Hi, {partner.name.split(' ')[0]}</h1>
-                        <p className="fp-lead" style={{ margin: '6px 0 0' }}>You earn <b>{rate}%</b> on delivered orders from customers you refer.</p>
+                        <p className="fp-lead" style={{ margin: '6px 0 0' }}>You earn <b>{rate}%</b> on delivered orders from customers you refer.{program.customerDiscount > 0 && <> They get <b>{program.customerDiscount}% off</b> {program.customerDiscountScope === 'window' ? `every order for ${program.windowDays} days` : 'their first order'}.</>}</p>
                     </div>
                 </div>
 

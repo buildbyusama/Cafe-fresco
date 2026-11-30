@@ -41,6 +41,18 @@ async function chat({ messages, tools, onDelta }) {
         const content = reasons(messages);
         return { content, toolCalls: [], usage: { in: inTokens, out: tokens(content) } };
     }
+    if (/^You classify restaurant customer feedback/.test(system)) {
+        // the rule-based reader stands in for the model, returned as the model's JSON
+        const { stars, review } = safeJson(messages[messages.length - 1].content);
+        const { by, ...rest } = require('../../feedback').rulesAnalyze(review, stars); // eslint-disable-line no-unused-vars
+        const content = JSON.stringify(rest);
+        return { content, toolCalls: [], usage: { in: inTokens, out: tokens(content) } };
+    }
+    if (/^You advise a restaurant/.test(system)) {
+        const { complaintsByTopic = [] } = safeJson(messages[messages.length - 1].content);
+        const content = JSON.stringify({ suggestions: complaintsByTopic.slice(0, 3).map((c) => ({ topic: c.topic, title: `Mock: improve ${c.topic}`, detail: `Mock suggestion for ${c.count} ${c.topic} complaints.` })) });
+        return { content, toolCalls: [], usage: { in: inTokens, out: tokens(content) } };
+    }
     if (/^Summarise this conversation/.test(system)) {
         const content = 'Earlier: the customer asked about the menu.';
         return { content, toolCalls: [], usage: { in: inTokens, out: tokens(content) } };

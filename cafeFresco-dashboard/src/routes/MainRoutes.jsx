@@ -24,6 +24,7 @@ const EditCategory = Loadable(lazy(() => import('views/pages/category/EditCatego
 const AllDiscount = Loadable(lazy(() => import('views/pages/discountCode/discount.jsx')));
 const StoreInfo = Loadable(lazy(() => import('views/pages/settings/StoreInfo.jsx')));
 const AiInsights = Loadable(lazy(() => import('views/pages/ai/AiInsights.jsx')));
+const CustomerFeedback = Loadable(lazy(() => import('views/pages/ai/CustomerFeedback.jsx')));
 const ActivityLog = Loadable(lazy(() => import('views/pages/audit/ActivityLog.jsx')));
 const AiKnowledge = Loadable(lazy(() => import('views/pages/ai/AiKnowledge.jsx')));
 const AiDocuments = Loadable(lazy(() => import('views/pages/ai/AiDocuments.jsx')));
@@ -126,6 +127,10 @@ const MainRoutes = {
             {
               path: 'ai-insights',
               element: <RequireRole route="aiInsights"><AiInsights /></RequireRole>
+            },
+            {
+              path: 'feedback',
+              element: <RequireRole route="feedback"><CustomerFeedback /></RequireRole>
             },
             {
               path: 'store-info',

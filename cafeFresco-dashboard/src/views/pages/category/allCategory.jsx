@@ -1,3 +1,4 @@
+import { imageUrl } from '../../../utils/format';
 import React, { useContext, useState, useEffect, useMemo } from 'react';
 import {
     Box, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Button,
@@ -16,7 +17,6 @@ import { cardRadius, cardShadow } from 'store/constant';
 const PER_PAGE = 10;
 
 const AllCategories = () => {
-    const BASE_URL_IMG = import.meta.env.VITE_BASE_URL;
     const { categories, adminRole, fetchCategories } = useContext(MainContext);
     const navigate = useNavigate();
     const notify = useNotify();
@@ -130,7 +130,7 @@ const AllCategories = () => {
                                                   <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                                                       <Avatar
                                                           variant="rounded"
-                                                          src={category.image ? `${BASE_URL_IMG}${category.image}` : undefined}
+                                                          src={imageUrl(category.image)}
                                                           alt=""
                                                           sx={{ width: 40, height: 40, borderRadius: '10px', bgcolor: '#FFF3D1', color: '#C98A00' }}
                                                       >

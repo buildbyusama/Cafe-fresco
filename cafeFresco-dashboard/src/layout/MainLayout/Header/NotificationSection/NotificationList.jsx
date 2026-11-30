@@ -33,6 +33,7 @@ const KIND = {
     ai_error: { icon: IconAlertTriangle, bg: '#FDECEC', color: '#D32F2F' },
     system_error: { icon: IconAlertTriangle, bg: '#FDECEC', color: '#D32F2F' },
     payment_issue: { icon: IconCreditCard, bg: '#FDECEC', color: '#D32F2F' },
+    feedback_alert: { icon: IconAlertTriangle, bg: '#FFF4D6', color: '#8A5A00' },
     settings: { icon: IconSettings, bg: '#F3F2EE', color: '#6B6B6B' }
 };
 

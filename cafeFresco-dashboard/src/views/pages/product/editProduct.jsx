@@ -1,3 +1,4 @@
+import { imageUrl } from '../../../utils/format';
 import React, { useContext, useEffect, useState } from 'react';
 import { FOOD_EMPTY, appendFood, foodFromProduct } from './foodFacts';
 import { Alert, Box, Button, Skeleton } from '@mui/material';
@@ -61,7 +62,7 @@ const ProductEditPage = () => {
                 };
                 setProductData(loaded);
                 setOriginal(loaded);
-                setImagePreview(data.image ? `${BASE_URL}${data.image}` : null);
+                setImagePreview(imageUrl(data.image) ?? null);
                 setStatus('ready');
             })
             .catch((err) => {

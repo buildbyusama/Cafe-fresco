@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../../api/client';
-import { formatMoney } from '../../../utils/format';
+import { formatMoney, imageUrl } from '../../../utils/format';
 
 // material-ui
 import Avatar from '@mui/material/Avatar';
@@ -19,7 +19,6 @@ import StatusPill from 'ui-component/StatusPill';
 import { cardSx, titleSx } from './styles';
 import { IconFlame } from '@tabler/icons-react';
 
-const BASE_URL = import.meta.env.VITE_BASE_URL;
 const RANGES = [['7d', '7 days'], ['30d', '30 days'], ['year', 'This year']];
 
 // Best sellers by quantity in completed orders (SRS 4.7 "popular items")
@@ -69,7 +68,7 @@ export default function BestSellersCard() {
                                     aria-label={`${i + 1}. ${it.title}: ${it.quantity} sold`}
                                 >
                                     <Typography sx={{ width: 20, fontWeight: 800, color: i < 3 ? '#E8262B' : '#A3A19A' }}>{i + 1}</Typography>
-                                    <Avatar variant="rounded" src={it.image ? `${BASE_URL}${it.image}` : undefined} alt="" sx={{ width: 44, height: 44, borderRadius: '10px', bgcolor: '#FFF3D1', color: '#C98A00' }}>
+                                    <Avatar variant="rounded" src={imageUrl(it.image) ?? undefined} alt="" sx={{ width: 44, height: 44, borderRadius: '10px', bgcolor: '#FFF3D1', color: '#C98A00' }}>
                                         {it.title[0]}
                                     </Avatar>
                                     <Box sx={{ flex: 1, minWidth: 0 }}>

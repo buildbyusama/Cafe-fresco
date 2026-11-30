@@ -5,6 +5,7 @@ const reviewModal = require('../models/review');
 const productModal = require('../models/product');
 const orderModel = require('../models/order');
 const isLogged = require('../middleware/isLogged');
+const { analyzeReview } = require('../services/feedback');
 
 // Recompute averageRating (1 decimal) and reviewCount from the reviews collection
 const recalcProductRating = async (productId) => {
@@ -43,6 +44,8 @@ router.post('/add/:productId', isLogged, async (req, res) => {
         const newReview = await reviewModal.create({ user: userId, product: productId, rating, review: text });
         await productModal.updateOne({ _id: productId }, { $addToSet: { reviews: newReview._id } });
         await recalcProductRating(productId);
+        // sentiment + complaint topics for the Customer Feedback page; also checks the dish for a complaint spike
+        await analyzeReview(newReview);
 
         const user = await mongoose.model('user').findById(userId).select('name');
         res.status(201).json({

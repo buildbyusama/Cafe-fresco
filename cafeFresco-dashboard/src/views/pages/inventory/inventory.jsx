@@ -6,7 +6,7 @@ import {
 import { MainContext } from '../../context/index.jsx';
 import { apiFetch } from '../../../api/client';
 import { useNotify } from '../../../contexts/NotifyContext';
-import { formatMoney, unitPrice } from '../../../utils/format';
+import { formatMoney, unitPrice, imageUrl } from '../../../utils/format';
 import EmptyState from 'ui-component/EmptyState';
 import FormDialog from 'ui-component/FormDialog';
 import ListFooter from 'ui-component/ListFooter';
@@ -44,7 +44,6 @@ const InventoryPage = () => {
     const [total, setTotal] = useState(0);
     const [firstLoad, setFirstLoad] = useState(true);
     const latest = useRef(null);
-    const BASE_URL = import.meta.env.VITE_BASE_URL;
 
     useEffect(() => {
         const t = setTimeout(() => setDebouncedSearch(searchTerm.trim()), SEARCH_DEBOUNCE_MS);
@@ -164,7 +163,7 @@ const InventoryPage = () => {
                                         <TableCell align="center" sx={{ color: '#8A8A8A' }}>{(currentPage - 1) * 10 + index + 1}</TableCell>
                                         <TableCell>
                                             <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                                                <Avatar variant="rounded" src={product.image ? `${BASE_URL}${product.image}` : undefined} alt="" sx={{ width: 36, height: 36, borderRadius: '8px', bgcolor: '#FFF3D1', color: '#C98A00' }}>
+                                                <Avatar variant="rounded" src={imageUrl(product.image) ?? undefined} alt="" sx={{ width: 36, height: 36, borderRadius: '8px', bgcolor: '#FFF3D1', color: '#C98A00' }}>
                                                     <IconPackage size={18} />
                                                 </Avatar>
                                                 <Typography sx={{ fontWeight: 600, fontSize: '0.875rem' }}>{product.title}</Typography>

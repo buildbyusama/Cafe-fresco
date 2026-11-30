@@ -7,7 +7,7 @@ import { MainContext } from '../../context/index.jsx';
 import { can } from '../../../config/permissions';
 import { useNavigate } from 'react-router';
 import { apiFetch } from '../../../api/client';
-import { formatMoney, unitPrice } from '../../../utils/format';
+import { formatMoney, unitPrice, imageUrl } from '../../../utils/format';
 import { useConfirm, useNotify } from '../../../contexts/NotifyContext';
 import ActionIcon from 'ui-component/ActionIcon';
 import EmptyState from 'ui-component/EmptyState';
@@ -27,7 +27,6 @@ const stockPill = (qty) => {
 };
 
 const AllProductsPage = () => {
-    const BASE_URL = import.meta.env.VITE_BASE_URL;
     const [products, setProducts] = useState([]);
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -190,7 +189,7 @@ const AllProductsPage = () => {
                                             <TableCell sx={{ pl: 2.5, color: '#8A8A8A' }}>{(currentPage - 1) * 10 + index + 1}</TableCell>
                                             <TableCell>
                                                 <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                                                    <Avatar variant="rounded" src={product.image ? `${BASE_URL}${product.image}` : undefined} alt="" sx={{ width: 40, height: 40, borderRadius: '10px', bgcolor: '#FFF3D1', color: '#C98A00' }}>
+                                                    <Avatar variant="rounded" src={imageUrl(product.image) ?? undefined} alt="" sx={{ width: 40, height: 40, borderRadius: '10px', bgcolor: '#FFF3D1', color: '#C98A00' }}>
                                                         <IconPackage size={18} />
                                                     </Avatar>
                                                     <Box sx={{ minWidth: 0 }}>

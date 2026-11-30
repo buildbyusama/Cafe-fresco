@@ -1,3 +1,4 @@
+import { imageUrl } from '../../../utils/format';
 import React, { useContext, useState, useEffect } from 'react';
 import { Alert, Button } from '@mui/material';
 import { MainContext } from '../../context/index.jsx';
@@ -21,7 +22,7 @@ const EditCategoryPage = () => {
         setInitial(null);
         setLoadError('');
         apiFetch(`/category/${id}`)
-            .then((data) => setInitial({ title: data.title, description: data.description, imageUrl: data.image ? `${BASE_URL}${data.image}` : null }))
+            .then((data) => setInitial({ title: data.title, description: data.description, imageUrl: imageUrl(data.image) ?? null }))
             .catch((err) => setLoadError(err.message || 'Category not found'));
     }, [id, BASE_URL]);
 

@@ -28,7 +28,8 @@
         "start": "node app.js",
         "dev": "nodemon app.js",
         "seed:admin": "node scripts/seedAdmin.js",
-        "seed:documents": "node scripts/seedDocuments.js"
+        "seed:documents": "node scripts/seedDocuments.js",
+        "seed:reviews": "node scripts/seedReviews.js"
     },
     "devDependencies": {
         "nodemon": "3.1.14"

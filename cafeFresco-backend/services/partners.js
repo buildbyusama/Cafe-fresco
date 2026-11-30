@@ -167,6 +167,26 @@ async function attachReferral(user, code) {
     }
 }
 
+// An existing customer enters a partner's code in the cart (instead of at signup). Allowed only before their
+// first order; links them to the partner from now on (commission window starts now) so the partner discount applies.
+// Returns null when the code isn't a partner code (it may be a normal discount code); throws PartnerError when refused.
+async function linkCustomer(userId, code) {
+    const c = String(code || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{3,20}$/.test(c)) return null;
+    const partner = await Partner.findOne({ code: c, status: 'approved' }).lean();
+    if (!partner) return null;
+    const user = await User.findById(userId).select('email referredBy').lean();
+    if (!user) throw new PartnerError('Please log in again', 401);
+    if (String(partner.user) === String(userId) || partner.email === user.email) throw new PartnerError("You can't use your own partner code", 400);
+    if (user.referredBy && String(user.referredBy) !== String(partner._id)) throw new PartnerError("Your account already uses another partner's code", 409);
+    if (!user.referredBy) {
+        if (await Order.exists({ userId, orderStatus: { $ne: 'cancelled' } })) throw new PartnerError('Partner codes are for your first order only', 409);
+        const linked = await User.updateOne({ _id: userId, referredBy: null }, { $set: { referredBy: partner._id, referredAt: new Date() } });
+        if (!linked.modifiedCount) throw new PartnerError("Your account already uses another partner's code", 409);
+    }
+    return { partner, offer: await referralOffer(userId) };
+}
+
 const isValidCode = async (code) => Boolean(await Partner.exists({ code: String(code || '').trim().toUpperCase(), status: 'approved' }));
 
 // ---------- customer discount ----------
@@ -424,4 +444,4 @@ async function partnerStats(partnerId) {
 
 const shopUrl = () => (process.env.EMAIL_USER_URL || process.env.CLIENT_URL || '').replace(/\/+$/, '');
 
-module.exports = { requestPayout, cancelRequest, rejectRequest, payRequest, validatePayoutDetails, availableQuery, METHODS, referralOffer, PartnerError, PLATFORMS, getProgram, updateProgram, apply, review, makeCode, recordClick, attachReferral, isValidCode, syncOrder, voidCommission, createPayout, partnerStats, shopUrl };
+module.exports = { linkCustomer, requestPayout, cancelRequest, rejectRequest, payRequest, validatePayoutDetails, availableQuery, METHODS, referralOffer, PartnerError, PLATFORMS, getProgram, updateProgram, apply, review, makeCode, recordClick, attachReferral, isValidCode, syncOrder, voidCommission, createPayout, partnerStats, shopUrl };

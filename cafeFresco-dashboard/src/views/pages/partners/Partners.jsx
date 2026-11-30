@@ -511,7 +511,7 @@ function ProgramSettings({ program, onSaved }) {
             <Box sx={{ p: 2, bgcolor: '#FAF9F6', borderRadius: '12px', fontSize: '0.85rem', lineHeight: 1.6 }}>
                 <Typography sx={{ fontWeight: 700, mb: 1 }}>Eligibility, refund &amp; cancellation rules</Typography>
                 <ul style={{ margin: 0, paddingLeft: 18 }}>
-                    <li><b>Who counts:</b> new customers who sign up with the partner&apos;s code, or within {f.cookieDays} days of clicking their link. Existing accounts never count. A partner can&apos;t refer their own account or email.</li>
+                    <li><b>Who counts:</b> new customers who sign up with the partner&apos;s code, or within {f.cookieDays} days of clicking their link. Existing customers can enter the code in the cart before their first order (not after). A partner can&apos;t refer their own account or email.</li>
                     <li><b>Which orders:</b> paid orders placed within {f.windowDays} days of the customer signing up. Commission = rate × what the customer paid after discounts. The rate is fixed when the order is paid.</li>
                     <li><b>Customer discount:</b> {Number(f.customerDiscount) > 0 ? <>referred customers get {f.customerDiscount}% off {f.customerDiscountScope === 'window' ? `every order for ${f.windowDays} days` : 'their first order'}, automatically. It doesn&apos;t stack with discount codes: the bigger one applies, and a code that isn&apos;t used stays available. A cancelled first order gives the discount back. Commission is on the price after the discount.</> : 'off.'}</li>
                     <li><b>Pending → available:</b> pending once paid, and available to withdraw as soon as the order is delivered (Completed).</li>

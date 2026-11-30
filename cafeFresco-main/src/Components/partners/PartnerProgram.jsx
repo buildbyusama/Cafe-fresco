@@ -121,7 +121,7 @@ export default function PartnerProgram() {
                     <aside className="pp-rules">
                         <h2>How commission works</h2>
                         <ul>
-                            <li><i className="bi bi-person-plus" /> <span>A customer counts as yours when they <b>sign up within {program?.cookieDays ?? 30} days</b> of clicking your link, or enter your code when signing up. Only new accounts count.</span></li>
+                            <li><i className="bi bi-person-plus" /> <span>A customer counts as yours when they <b>sign up within {program?.cookieDays ?? 30} days</b> of clicking your link, or enter your code when signing up. Existing customers can also enter your code in the cart before their first order.</span></li>
                             <li><i className="bi bi-bag-check" /> <span>You earn <b>{rate}% of what they pay</b> (after discounts) on orders placed in their <b>first {program?.windowDays ?? 60} days</b>.</span></li>
                             {off > 0 && <li><i className="bi bi-stars" /> <span>Your customers get <b>{off}% off {offWhen}</b>, applied automatically. If they also have a discount code, they get whichever is bigger.</span></li>}
                             <li><i className="bi bi-hourglass-split" /> <span>Commission is <b>pending</b> once an order is paid and <b>approved</b> when it&apos;s delivered.</span></li>

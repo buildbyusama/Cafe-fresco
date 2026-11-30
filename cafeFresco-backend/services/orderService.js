@@ -52,6 +52,15 @@ async function createOrderFromCart(userId, { shippingAddress, discountCode, paym
     let discount = null;
     let discountAmount = 0;
     let droppedCode = null;
+    // a partner's code typed as a discount code: link the customer (first order) and use the partner discount below
+    if (discountCode && !(await require('../models/discountCode').exists({ code: String(discountCode).trim().toUpperCase() }))) {
+        try {
+            if (await require('./partners').linkCustomer(userId, discountCode)) discountCode = null;
+        } catch (err) {
+            droppedCode = { code: String(discountCode).toUpperCase(), reason: err.message };
+            discountCode = null;
+        }
+    }
     if (discountCode) {
         try {
             ({ discount, discountAmount } = await validateDiscount({ code: discountCode, userId, subtotal }));

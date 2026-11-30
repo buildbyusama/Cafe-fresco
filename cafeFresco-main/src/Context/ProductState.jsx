@@ -209,6 +209,15 @@ const ProductState = (props) => {
     // One code at a time; silent re-checks drop a code that no longer applies and say why.
     const applyDiscount = async (code, { silent = false } = {}) => {
         const { ok, data } = await apiFetch('/discount/apply', { method: 'POST', body: { code } });
+        if (ok && data.partner) {
+            // a partner's code: the customer is now linked; the partner discount shows from the offer
+            clearDiscount();
+            const offer = await apiFetch('/partners/my-offer');
+            setReferralOffer(offer.ok ? offer.data.offer : null);
+            toast.success(data.message);
+            playSound();
+            return true;
+        }
         if (!ok) {
             clearDiscount();
             toast.error(silent ? `Discount removed: ${data.message || 'code no longer applies'}` : (data.message || 'Failed to apply'));

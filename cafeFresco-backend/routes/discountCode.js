@@ -123,6 +123,31 @@ router.post('/apply', isLogged, async (req, res) => {
         const cart = await Cart.findOne({ userId });
         const items = normalizeItems((cart?.items || []).map((i) => ({ productId: i.productId, quantity: i.quantity })));
         const { subtotal } = await computeLines(items);
+
+        // a partner's code (not a discount code): existing customers can use it on their first order
+        const partners = require('../services/partners');
+        if (!(await DiscountCode.exists({ code: String(code || '').trim().toUpperCase() }))) {
+            let link;
+            try {
+                link = await partners.linkCustomer(userId, code);
+            } catch (err) {
+                if (err instanceof partners.PartnerError) return res.status(err.status).json({ message: err.message });
+                throw err;
+            }
+            if (link) {
+                const pct = link.offer?.percent || 0;
+                const amount = round2((subtotal * pct) / 100);
+                return res.status(200).json({
+                    partner: true,
+                    code: link.partner.code,
+                    percent: pct,
+                    message: pct ? `${pct}% partner discount from ${link.partner.code} applied to your first order` : `You're now supporting ${link.partner.name}`,
+                    subtotal,
+                    discountAmount: link.offer ? amount : 0,
+                    total: round2(subtotal - (link.offer ? amount : 0)),
+                });
+            }
+        }
         const { discount, discountAmount } = await validateDiscount({ code, userId, subtotal });
         const total = round2(subtotal - discountAmount);
 
